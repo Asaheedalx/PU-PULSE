@@ -358,7 +358,13 @@ export async function runOfflineTriage(
     severity = 'CRITICAL';
   }
 
-  const body = `POP|${puId}|${channel}|${severity[0]}|${issue_code}|${ts}`;
+  const cleanNote = text
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 55);
+
+  const body = `POP|${puId}|${channel}|${severity[0]}|${issue_code}|${cleanNote}|${ts}`;
   const sig = await computeHmacHex(body);
   const sms_payload = `${body}|${sig}`.slice(0, 160);
 

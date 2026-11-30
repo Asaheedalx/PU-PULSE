@@ -1,0 +1,45 @@
+{
+  "model_type": "scikit-learn LogisticRegression (StandardScaler)",
+  "features": [
+    "distance_km",
+    "is_rural",
+    "no_grid_power",
+    "inaccessible",
+    "poor_network",
+    "voters_k"
+  ],
+  "scaler_mean": [
+    30.832889,
+    0.521481,
+    0.454815,
+    0.57037,
+    0.432593,
+    0.874733
+  ],
+  "scaler_scale": [
+    24.339158,
+    0.499538,
+    0.497954,
+    0.495023,
+    0.495435,
+    0.35904
+  ],
+  "coefficients": [
+    5.033089,
+    1.648466,
+    1.486258,
+    1.977819,
+    1.435093,
+    0.471673
+  ],
+  "intercept": -2.942074,
+  "metrics": {
+    "accuracy": 0.9911,
+    "precision": 0.9753,
+    "recall": 1.0,
+    "f1": 0.9875,
+    "roc_auc": 0.9997,
+    "train_samples": 675,
+    "test_samples": 225
+  }
+}

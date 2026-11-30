@@ -32,7 +32,7 @@ export interface Track2ApiResponse {
   confidence: number;
   explanation: string;
   human_review_required: boolean;
-  // PO-Pulse operational metadata
+  // PU-PULSE operational metadata
   routing?: {
     channel: CommandChannel;
     severity: SeverityLevel;
