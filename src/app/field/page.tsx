@@ -34,7 +34,7 @@ const OUTBOX_KEY = 'pupulse_offline_outbox_v1';
 const SESSION_KEY = 'pupulse_field_session_v1';
 const GATEWAY_NUMBER = '+2348000002027';
 
-type UserRole = 'voter' | 'trainee' | 'officer';
+type UserRole = 'voter' | 'trainee';
 
 interface FieldSession {
   role: UserRole;
@@ -96,11 +96,14 @@ export default function PuPulseFieldPage() {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
 
-    // Restore saved session so refresh never resets the user
+    // Restore saved Voter/Trainee session only
     const savedSession = localStorage.getItem(SESSION_KEY);
     if (savedSession) {
       try {
-        setSession(JSON.parse(savedSession));
+        const parsed = JSON.parse(savedSession);
+        if (parsed?.role === 'voter' || parsed?.role === 'trainee') {
+          setSession(parsed);
+        }
       } catch {}
     }
 
@@ -183,10 +186,7 @@ export default function PuPulseFieldPage() {
     [pus, selState, selLga, selWard]
   );
 
-  const activePu =
-    session?.role === 'officer' && session.pu_id
-      ? pus.find((u) => u.pu_id.toUpperCase() === session.pu_id!.toUpperCase()) || null
-      : null;
+  const activePu = null;
 
   function saveSession(next: FieldSession) {
     setSession(next);
@@ -426,7 +426,7 @@ export default function PuPulseFieldPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto">
             <button
               onClick={() => setSelectedPortal('voter')}
               className="bg-white hover:border-[#14532D] border border-[#E2E8E4] rounded-xl p-6 text-left space-y-3 transition shadow-sm"
@@ -450,23 +450,9 @@ export default function PuPulseFieldPage() {
               </div>
               <h2 className="text-base font-bold text-[#111827]">Ad-Hoc Staff Training</h2>
               <p className="text-xs text-slate-600 leading-relaxed">
-                For prospective POs & APOs. Sign in with email to practice official INEC polling procedures.
+                For prospective POs & APOs. Sign in with email to practice official polling procedures.
               </p>
               <div className="text-xs font-semibold text-[#14532D] pt-1">Sign In / Register →</div>
-            </button>
-
-            <button
-              onClick={() => setSelectedPortal('officer')}
-              className="bg-[#14532D] hover:bg-[#166534] text-white rounded-xl p-6 text-left space-y-3 transition shadow-sm"
-            >
-              <div className="w-10 h-10 rounded-lg bg-white/15 text-white flex items-center justify-center">
-                <Radio className="w-5 h-5" />
-              </div>
-              <h2 className="text-base font-bold">Election Day Officer</h2>
-              <p className="text-xs text-emerald-100 leading-relaxed">
-                For assigned Polling Unit officials. Enter your PU Access Code—works 100% offline with 2G SMS.
-              </p>
-              <div className="text-xs font-semibold text-white pt-1">Enter with PU Code →</div>
             </button>
           </div>
         </div>
@@ -563,141 +549,17 @@ export default function PuPulseFieldPage() {
       );
     }
 
-    // Election Day Officer Gate (State -> LGA -> Ward -> PU + PU Code)
-    return (
-      <main className="min-h-screen bg-[#F4F6F3] text-[#111827] flex items-center justify-center p-6">
-        <div className="max-w-lg w-full bg-white border border-[#E2E8E4] rounded-xl p-7 space-y-5 shadow-sm">
-          <button
-            onClick={() => {
-              setSelectedPortal(null);
-              setOfficerError('');
-            }}
-            className="flex items-center gap-1 text-xs text-slate-500 hover:text-[#111827]"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back
-          </button>
-
-          <div>
-            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#14532D]">
-              <Lock className="w-4 h-4" /> Election Day Polling Unit Access
-            </div>
-            <h1 className="text-xl font-bold text-[#111827] mt-1">Connect Your Polling Unit</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Select your location and enter the PU Access Code issued by your Ward RATECH.
-            </p>
-          </div>
-
-          <form onSubmit={handleOfficerEnter} className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <select
-                value={selState}
-                onChange={(e) => {
-                  setSelState(e.target.value);
-                  setSelLga('');
-                  setSelWard('');
-                  setSelPuId('');
-                }}
-                className="bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs"
-              >
-                <option value="">1. Select State...</option>
-                {states.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-              <select
-                value={selLga}
-                disabled={!selState}
-                onChange={(e) => {
-                  setSelLga(e.target.value);
-                  setSelWard('');
-                  setSelPuId('');
-                }}
-                className="bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs disabled:opacity-50"
-              >
-                <option value="">2. Select LGA...</option>
-                {lgas.map((l) => (
-                  <option key={l} value={l}>{l}</option>
-                ))}
-              </select>
-              <select
-                value={selWard}
-                disabled={!selLga}
-                onChange={(e) => {
-                  setSelWard(e.target.value);
-                  setSelPuId('');
-                }}
-                className="bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs disabled:opacity-50"
-              >
-                <option value="">3. Select Ward...</option>
-                {wards.map((w) => (
-                  <option key={w} value={w}>{w}</option>
-                ))}
-              </select>
-              <select
-                value={selPuId}
-                disabled={!selWard}
-                onChange={(e) => setSelPuId(e.target.value)}
-                className="bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs disabled:opacity-50"
-              >
-                <option value="">4. Select Polling Unit...</option>
-                {wardPus.map((u) => (
-                  <option key={u.pu_id} value={u.pu_id}>
-                    {u.pu_id} ({u.registered_voters} voters)
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="relative">
-              <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={puCode}
-                onChange={(e) => setPuCode(e.target.value)}
-                placeholder="PU Access Code (e.g. PU-SIM00002-2027)"
-                className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md pl-9 pr-3 py-2.5 text-xs font-mono"
-              />
-            </div>
-
-            {officerError && <p className="text-xs text-[#B91C1C] font-medium">{officerError}</p>}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              <button
-                type="submit"
-                className="bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold py-2.5 rounded-md"
-              >
-                Enter Polling Unit
-              </button>
-              <button
-                type="button"
-                onClick={() => saveSession({ role: 'officer', pu_id: 'SIM-00002' })}
-                className="bg-[#E9EFEA] hover:bg-[#DCE7DF] text-[#14532D] border border-[#C5D6C8] text-xs font-semibold py-2.5 rounded-md"
-              >
-                Demo Officer (SIM-00002)
-              </button>
-            </div>
-          </form>
-        </div>
-      </main>
-    );
+    return null;
   }
 
   /* ---------------- 3. ACTIVE WORKSPACE ---------------- */
   const roleTitle =
-    session!.role === 'voter'
-      ? 'PU-Pulse Voter Guide'
-      : session!.role === 'trainee'
-      ? 'PU-Pulse Ad-Hoc Training'
-      : `PU-Pulse Election Day (${session!.pu_id})`;
+    session!.role === 'voter' ? 'PU-Pulse Voter Guide' : 'PU-Pulse Ad-Hoc Training';
 
   const roleSubtitle =
     session!.role === 'voter'
       ? `Signed in as ${session!.username || session!.email}`
-      : session!.role === 'trainee'
-      ? `Trainee: ${session!.username || session!.email}`
-      : activePu
-      ? `${activePu.state} → ${activePu.lga} → ${activePu.ward}`
-      : 'Offline Polling Unit Companion';
+      : `Trainee: ${session!.username || session!.email}`;
 
   return (
     <main className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#F4F6F3] text-[#111827]">
@@ -721,7 +583,7 @@ export default function PuPulseFieldPage() {
             }`}
           >
             {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-            {isOnline ? 'Online' : session!.role === 'officer' ? 'Offline (SMS Ready)' : 'Offline'}
+            {isOnline ? 'Online' : 'Offline'}
           </span>
 
           <button
@@ -1032,37 +894,7 @@ export default function PuPulseFieldPage() {
             </section>
           )}
 
-          {session!.role === 'officer' && outbox.length > 0 && (
-            <section className="bg-white border border-[#E2E8E4] rounded-lg p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#111827]">
-                  Saved SMS Outbox ({outbox.length})
-                </span>
-                <button
-                  onClick={syncOutbox}
-                  disabled={!isOnline}
-                  className="flex items-center gap-1 text-xs font-semibold text-[#14532D] disabled:text-slate-400"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" /> Sync Now
-                </button>
-              </div>
-              <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                {outbox.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between text-xs bg-[#F4F6F3] px-3 py-2 rounded border border-[#E2E8E4]"
-                  >
-                    <span className="font-mono text-[#111827] truncate max-w-[75%]">
-                      {item.channel} • {item.issue_code}
-                    </span>
-                    <span className={item.synced ? 'text-[#14532D] font-semibold' : 'text-[#B45309]'}>
-                      {item.synced ? <CheckCircle2 className="w-3.5 h-3.5 inline" /> : 'Saved'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+          
         </div>
       </div>
     </main>

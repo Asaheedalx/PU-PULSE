@@ -388,7 +388,7 @@ export default function AdminPortalPage() {
             </h1>
             <p className="text-xs text-slate-500 mt-1">
               {authView === 'login'
-                ? 'Independent #AI4Elections prototype (synthetic data only). Sign in as National, State, or LGA Admin.'
+                ? 'Independent #AI4Elections . Sign in as National, State, or LGA Admin.'
                 : 'Enter your demo email to receive a password reset link.'}
             </p>
           </div>
