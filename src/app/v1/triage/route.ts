@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { getPollingUnitById } from '@/lib/data-loader';
+import { getDbPollingUnitById } from '@/lib/db';
+import { getPollingUnitById as getCsvPollingUnitById } from '@/lib/data-loader';
 import { classifyIncident } from '@/lib/triage-engine';
 import { Track2ApiResponse } from '@/lib/types';
 
@@ -22,7 +23,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const puContext = puId ? getPollingUnitById(puId) : null;
+    let puContext = null;
+if (puId) {
+  try {
+    puContext = await getDbPollingUnitById(puId);
+  } catch {
+    puContext = getCsvPollingUnitById(puId);
+  }
+}
     const result = classifyIncident(text, puContext);
 
     const response: Track2ApiResponse = {
