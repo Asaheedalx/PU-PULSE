@@ -3,7 +3,8 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { CheckCircle2, KeyRound, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { Brand } from '@/components/Logo';
 import { acceptInvite, UserRole } from '@/lib/api-client';
 
 function routeForRole(role: UserRole): string {
@@ -40,56 +41,63 @@ function AcceptInviteForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="form-grid">
       <div>
-        <label className="block text-xs text-slate-300 mb-1">Invitation Token</label>
+        <label htmlFor="inv-token" className="field-label">
+          Invitation token
+        </label>
         <input
+          id="inv-token"
           type="text"
           required
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          placeholder="Paste token from your invitation email"
-          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+          placeholder="Paste the token from your invitation email"
+          className="input mono"
         />
       </div>
 
       <div>
-        <label className="block text-xs text-slate-300 mb-1">Full Name (optional if pre-filled)</label>
+        <label htmlFor="inv-name" className="field-label">
+          Full name
+        </label>
         <input
+          id="inv-name"
           type="text"
+          autoComplete="name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
           placeholder="e.g. Amina Bello"
-          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+          className="input"
         />
+        <p className="field-hint">Leave blank if your admin already filled it in.</p>
       </div>
 
       <div>
-        <label className="block text-xs text-slate-300 mb-1">Create Password (min 8 chars)</label>
+        <label htmlFor="inv-password" className="field-label">
+          Create a password
+        </label>
         <input
+          id="inv-password"
           type="password"
           required
           minLength={8}
+          autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="••••••••"
-          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+          className="input"
         />
+        <p className="field-hint">At least 8 characters.</p>
       </div>
 
       {error && (
-        <div className="text-xs text-rose-300 bg-rose-950/50 border border-rose-800 rounded-lg p-2.5">
+        <div className="callout callout-err" role="alert">
           {error}
         </div>
       )}
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition"
-      >
-        <CheckCircle2 className="w-4 h-4" />
-        {loading ? 'Activating Account...' : 'Activate Training Account'}
+      <button type="submit" disabled={loading} className="btn btn-block btn-green">
+        {loading ? 'Activating account…' : 'Activate account'}
       </button>
     </form>
   );
@@ -97,33 +105,26 @@ function AcceptInviteForm() {
 
 export default function AcceptInvitePage() {
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-7 space-y-5">
-        <Link
-          href="/login"
-          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Login
-        </Link>
-
-        <div>
-          <div className="flex items-center gap-2 text-emerald-400 mb-1">
-            <KeyRound className="w-4 h-4" />
-            <span className="text-xs font-bold uppercase tracking-wider">
-              Invited User Onboarding
-            </span>
-          </div>
-          <h1 className="text-xl font-bold text-white">Accept PO-Pulse Invitation</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Set your password to activate your Training Mode account.
-          </p>
+    <main className="authpage">
+      <div className="authcard">
+        <div className="head">
+          <Brand />
         </div>
-
-        <Suspense fallback={<p className="text-xs text-slate-400">Loading invitation...</p>}>
-          <AcceptInviteForm />
-        </Suspense>
+        <div className="body">
+          <div>
+            <h1>Accept your invitation</h1>
+            <p className="lede">Set a password to activate your PO-Pulse training account.</p>
+          </div>
+          <Suspense fallback={<p className="mute">Loading invitation…</p>}>
+            <AcceptInviteForm />
+          </Suspense>
+        </div>
+        <div className="foot">
+          <Link href="/login" className="link" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <ArrowLeft size={16} aria-hidden="true" /> Back to sign-in
+          </Link>
+        </div>
       </div>
     </main>
   );
 }
-

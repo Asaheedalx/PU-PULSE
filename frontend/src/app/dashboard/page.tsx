@@ -2,19 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import {
-  Radio,
-  Truck,
-  ShieldCheck,
-  AlertTriangle,
-  CheckCircle2,
-  Smartphone,
-  Lock,
-  LogOut,
-  MapPin,
-  Users,
-  WifiOff,
-} from 'lucide-react';
+import { CheckCircle2, LogOut, Smartphone } from 'lucide-react';
+import { Brand } from '@/components/Logo';
 import {
   getAuthHeaders,
   getOperationsEndpoint,
@@ -83,6 +72,29 @@ interface WardSession {
 
 const SESSION_KEY = 'populse_ward_session_v1';
 
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function sevLabel(sev: string): string {
+  const s = sev.toUpperCase();
+  if (s === 'C' || s === 'CRITICAL') return 'Critical';
+  if (s === 'H' || s === 'HIGH') return 'High';
+  if (s === 'M' || s === 'MEDIUM') return 'Medium';
+  if (s === 'L' || s === 'LOW') return 'Low';
+  return sev;
+}
+
+function sevClass(sev: string): string {
+  const l = sevLabel(sev);
+  if (l === 'Critical') return 'sev sev-critical';
+  if (l === 'High') return 'sev sev-high';
+  return 'sev';
+}
+
+
 export default function WardDashboardPage() {
   const [session, setSession] = useState<WardSession | null>(null);
   const [loginRole, setLoginRole] = useState<'SPO' | 'RATECH'>('RATECH');
@@ -103,6 +115,7 @@ export default function WardDashboardPage() {
   const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
   const [alertsPer1000, setAlertsPer1000] = useState(0);
   const [puFilter, setPuFilter] = useState('');
+  const [selected, setSelected] = useState(0);
 
   useEffect(() => {
     const authSession = getStoredSession();
@@ -192,100 +205,110 @@ export default function WardDashboardPage() {
     }
 
     setAlerts((prev) => [{ ...data.decoded, status: 'OPEN' }, ...prev]);
+    setSelected(0);
     setSmsInput('');
   }
 
-  function markDispatched(idx: number) {
-    setAlerts((prev) =>
-      prev.map((a, i) => (i === idx ? { ...a, status: 'DISPATCHED' } : a))
-    );
+  function markDispatched(target: DecodedSmsAlert) {
+    setAlerts((prev) => prev.map((a) => (a === target ? { ...a, status: 'DISPATCHED' } : a)));
   }
 
   /* ---------- WARD SUPERVISOR LOGIN GATE ---------- */
   if (!session) {
     return (
-      <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-7 space-y-5">
-          <div className="flex items-center gap-2 text-emerald-400">
-            <Lock className="w-5 h-5" />
-            <span className="text-xs font-bold uppercase tracking-wider">
-              RAC Provisioning Gate
+      <main className="authpage console">
+        <div className="authcard">
+          <div className="head">
+            <Brand />
+            <span className="status-chip">
+              <i className={`dot ${isDemoMode() ? 'dot-warn' : ''}`} />
+              {isDemoMode() ? 'Demo mode' : 'Live backend'}
             </span>
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-white">Ward Command Login</h1>
-            <p className="text-xs text-slate-400 mt-1">
-              Pre-configured Ward access for SPO & RATECH supervisors. Synthetic demo PIN: <strong className="text-emerald-300">2027</strong>.
-            </p>
-          </div>
-
-          <form onSubmit={handleLogin} className="space-y-4">
+          <div className="body">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Supervisor Role</label>
-              <div className="grid grid-cols-2 gap-2">
-                {(['RATECH', 'SPO'] as const).map((r) => (
-                  <button
-                    type="button"
-                    key={r}
-                    onClick={() => setLoginRole(r)}
-                    className={`py-2 rounded-lg text-xs font-semibold border ${
-                      loginRole === r
-                        ? 'bg-emerald-600/20 border-emerald-500 text-emerald-300'
-                        : 'bg-slate-950 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    {r}
-                  </button>
-                ))}
+              <h1>Open the ward desk</h1>
+              <p className="lede">
+                For SPO and RATECH supervisors provisioned by the RAC.
+                {isDemoMode() && (
+                  <>
+                    {' '}Demo PIN: <span className="mono">2027</span>.
+                  </>
+                )}
+              </p>
+            </div>
+
+            <form onSubmit={handleLogin} className="form-grid">
+              <div>
+                <span className="field-label" id="role-label">
+                  Your role
+                </span>
+                <div className="seg" role="group" aria-labelledby="role-label">
+                  {(['RATECH', 'SPO'] as const).map((r) => (
+                    <button
+                      type="button"
+                      key={r}
+                      aria-pressed={loginRole === r}
+                      onClick={() => setLoginRole(r)}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Assigned Ward Code</label>
-              <input
-                type="text"
-                value={loginWard}
-                onChange={(e) => setLoginWard(e.target.value)}
-                placeholder="e.g. Benue L1-W1"
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"
-              />
-            </div>
+              <div>
+                <label htmlFor="ward-code" className="field-label">
+                  Ward code
+                </label>
+                <input
+                  id="ward-code"
+                  type="text"
+                  value={loginWard}
+                  onChange={(e) => setLoginWard(e.target.value)}
+                  placeholder="e.g. Benue L1-W1"
+                  className="input"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">RAC Provisioning PIN</label>
-              <input
-                type="password"
-                value={loginPin}
-                onChange={(e) => setLoginPin(e.target.value)}
-                placeholder="Enter 2027"
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"
-              />
-            </div>
+              <div>
+                <label htmlFor="ward-pin" className="field-label">
+                  RAC PIN
+                </label>
+                <input
+                  id="ward-pin"
+                  type="password"
+                  inputMode="numeric"
+                  value={loginPin}
+                  onChange={(e) => setLoginPin(e.target.value)}
+                  className="input"
+                />
+              </div>
 
-            {loginError && <p className="text-xs text-rose-400">{loginError}</p>}
+              {loginError && (
+                <div className="callout callout-err" role="alert">
+                  {loginError}
+                </div>
+              )}
 
-            <button
-              type="submit"
-              className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-lg text-sm"
-            >
-              Unlock Ward Dashboard
-            </button>
-          </form>
+              <button type="submit" className="btn btn-block btn-green">
+                Open ward desk
+              </button>
+            </form>
 
-          <button
-            onClick={handleDemoLogin}
-            className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2.5 rounded-lg border border-slate-700"
-          >
-            1-Click Demo Login (RATECH • Benue L1-W1)
-          </button>
-
-          <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-            <Link href="/login" className="text-emerald-400 hover:underline">
-              Training Mode Email Login →
+            {isDemoMode() && (
+              <button type="button" onClick={handleDemoLogin} className="btn btn-block btn-outline">
+                Use demo: RATECH, Benue L1-W1
+              </button>
+            )}
+          </div>
+          <div className="foot">
+            <Link href="/login" className="link">
+              Sign in with email instead
             </Link>
-            <span className="uppercase font-semibold text-slate-500">
-              {isDemoMode() ? 'Demo Mode' : 'Live Backend'}
-            </span>
+            <Link href="/" className="link">
+              All workspaces
+            </Link>
           </div>
         </div>
       </main>
@@ -313,308 +336,435 @@ export default function WardDashboardPage() {
       a.label.toLowerCase().includes(puFilter.toLowerCase())
   );
 
+  const openCount = alerts.filter((a) => a.status === 'OPEN').length;
+  const current = visibleAlerts[Math.min(selected, Math.max(visibleAlerts.length - 1, 0))];
+  const topRisk = [...scopedLogistics]
+    .filter((x) => x.label === 'high_delay_risk')
+    .sort((a, b) => b.registered_voters * b.confidence - a.registered_voters * a.confidence)
+    .slice(0, 6);
+  const maxVoters = Math.max(1, ...topRisk.map((x) => x.registered_voters));
+
+  const TABS = [
+    { id: 'sms' as const, label: 'SMS queue', count: visibleAlerts.length },
+    { id: 'logistics' as const, label: 'Logistics risk', count: highRiskCount },
+    { id: 'anomalies' as const, label: 'Result review', count: anomalies.length },
+  ];
+
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 pb-16">
-      <header className="bg-slate-900 border-b border-slate-800 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-bold text-emerald-400">
-              PO-Pulse Ward / RAC Command
-            </h1>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-              {session.role} • {session.wardCode}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400">
-            SPO & RATECH Decision Support • Track 2C Logistics & Track 2D Anomaly Oversight
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setScopeAllWards(!scopeAllWards)}
-            className="text-xs font-semibold px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200"
-          >
-            Scope: {scopeAllWards ? 'All Wards (LGA View)' : `My Ward (${session.wardCode})`}
-          </button>
-          <Link
-            href="/field"
-            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-700"
-          >
-            <Smartphone className="w-4 h-4 text-emerald-400" />
-            Field PWA
-          </Link>
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-1 bg-slate-950 hover:bg-slate-800 text-xs text-slate-400 px-3 py-2 rounded-lg border border-slate-800"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Switch Ward
-          </button>
-        </div>
-      </header>
-
-      <div className="max-w-6xl mx-auto px-6 pt-6 space-y-6">
-        {/* KPI Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-            <div className="text-xs text-slate-400">Verified 2G SMS Field Alerts</div>
-            <div className="text-2xl font-bold text-white mt-1">{alerts.length}</div>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-            <div className="text-xs text-slate-400">High Delay-Risk Units (Track 2C)</div>
-            <div className="text-2xl font-bold text-amber-400 mt-1">{highRiskCount}</div>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-            <div className="text-xs text-slate-400">Anomaly Flags / 1,000 Records (Track 2D)</div>
-            <div className="text-2xl font-bold text-emerald-400 mt-1">
-              {alertsPer1000}{' '}
-              <span className="text-xs font-normal text-slate-400">({anomalies.length} total)</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
-          <button
-            onClick={() => setActiveTab('sms')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold ${
-              activeTab === 'sms' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'
-            }`}
-          >
-            <Radio className="w-4 h-4" /> 2G SMS Triage Queue
-          </button>
-          <button
-            onClick={() => setActiveTab('logistics')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold ${
-              activeTab === 'logistics' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'
-            }`}
-          >
-            <Truck className="w-4 h-4" /> Track 2C: Logistics Risk
-          </button>
-          <button
-            onClick={() => setActiveTab('anomalies')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold ${
-              activeTab === 'anomalies' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" /> Track 2D: Anomaly Explainer
-          </button>
-        </div>
-
-        {/* TAB 1: 2G SMS Gateway Simulator */}
-        {activeTab === 'sms' && (
-          <section className="space-y-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-              <div className="text-sm font-semibold text-white">
-                Ingest & Verify 160-Character 2G SMS Packet
-              </div>
-              <p className="text-xs text-slate-400">
-                Paste any HMAC-signed SMS string generated by `/field`. PO-Pulse verifies the cryptographic tag and enriches it with the INEC issue explanation, Polling Unit voter impact, and benign checks.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  type="text"
-                  value={smsInput}
-                  onChange={(e) => setSmsInput(e.target.value)}
-                  placeholder="POP|SIM-00002|RATECH|C|BVAS_HANG_LAG|..."
-                  className="flex-1 min-w-[260px] bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-emerald-300"
-                />
+    <main className="console">
+      <div className="shell">
+        <aside className="side" aria-label="Ward desk navigation">
+          <Brand />
+          <div className="nav-h">Operations</div>
+          <ul className="nav nav-main">
+            {TABS.map((t) => (
+              <li key={t.id}>
                 <button
-                  onClick={handleIngestSms}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-lg"
+                  type="button"
+                  className={activeTab === t.id ? 'on' : ''}
+                  aria-current={activeTab === t.id ? 'page' : undefined}
+                  onClick={() => setActiveTab(t.id)}
                 >
-                  Verify & Decode SMS
+                  {t.label} <b>{t.count}</b>
                 </button>
-              </div>
-              {smsError && <p className="text-xs text-rose-400">{smsError}</p>}
-            </div>
+              </li>
+            ))}
+          </ul>
+          <div className="nav-h">Elsewhere</div>
+          <ul className="nav nav-extra">
+            <li>
+              <Link href="/field">Field app</Link>
+            </li>
+            <li>
+              <Link href="/admin">Admin console</Link>
+            </li>
+          </ul>
+        </aside>
 
-            <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="main">
+          <div className="topbar">
+            <div className="crumb">
+              <span>{scopeAllWards ? 'All wards in LGA' : 'My ward'} / </span>
+              {session.wardCode}
+            </div>
+            <div className="meta">
               <span>
-                Showing <strong className="text-white">{visibleAlerts.length}</strong> of {alerts.length} alerts ({showAllRoles ? 'All Roles' : `${session.role} Queue Only`})
+                <i className="dot" />
+                Signed in as <b>{session.role}</b>
               </span>
               <button
-                onClick={() => setShowAllRoles(!showAllRoles)}
-                className="text-emerald-400 hover:underline font-semibold"
+                type="button"
+                onClick={() => setScopeAllWards(!scopeAllWards)}
+                className="btn btn-outline btn-sm"
               >
-                {showAllRoles ? `Filter to ${session.role} Only` : 'Show Both RATECH & SPO'}
+                {scopeAllWards ? 'Show my ward only' : 'Show all wards'}
+              </button>
+              <Link href="/field" className="btn btn-quiet btn-sm">
+                <Smartphone size={16} aria-hidden="true" /> Field app
+              </Link>
+              <button type="button" onClick={handleLogout} className="btn btn-quiet btn-sm">
+                <LogOut size={16} aria-hidden="true" /> Switch ward
               </button>
             </div>
+          </div>
 
-            {visibleAlerts.length === 0 ? (
-              <div className="text-xs text-slate-500 bg-slate-900/50 border border-slate-800 rounded-xl p-6 text-center">
-                No incoming 2G SMS alerts for {session.role} yet. Generate one in `/field`, click Copy SMS, and paste it above.
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {visibleAlerts.map((a, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-slate-900 border border-emerald-500/30 rounded-xl p-5 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                            {a.channel}
-                          </span>
-                          <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">
-                            {a.severity}
-                          </span>
-                          <span className="text-sm font-mono font-bold text-white">{a.pu_id}</span>
-                          <span className="text-xs text-slate-400 font-mono">{a.issue_code}</span>
-                        </div>
-                        <h3 className="text-sm font-bold text-white pt-1">{a.issue_title}</h3>
-                        <p className="text-xs text-slate-300">{a.explanation}</p>
-                      </div>
-
-                      <button
-                        onClick={() => markDispatched(idx)}
-                        disabled={a.status === 'DISPATCHED'}
-                        className="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-emerald-400 shrink-0"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        {a.status === 'DISPATCHED' ? 'ACK Sent to Field' : 'Dispatch & Send ACK SMS'}
-                      </button>
-                    </div>
-
-                    {/* Enriched PU Context */}
-                    {a.pu_context && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-slate-950 p-3 rounded-lg border border-slate-800">
-                        <div className="flex items-center gap-1.5 text-slate-300">
-                          <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>
-                            {a.pu_context.ward} ({a.pu_context.settlement}, {a.pu_context.distance_to_lga_hq_km} km)
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-slate-300">
-                          <Users className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>
-                            <strong>{a.pu_context.registered_voters}</strong> Registered Voters
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-amber-300">
-                          <WifiOff className="w-3.5 h-3.5" />
-                          <span>Network: {a.pu_context.network_coverage.toUpperCase()}</span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Benign Explanations */}
-                    <div className="bg-slate-950/70 border border-slate-800 rounded-lg p-3 text-xs">
-                      <div className="font-semibold text-emerald-400 mb-1">
-                        Possible Benign Causes to Verify (Human Review Required):
-                      </div>
-                      <ul className="list-disc list-inside text-slate-400 space-y-0.5">
-                        {a.benign_explanations.map((b, i) => (
-                          <li key={i}>{b}</li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="text-xs text-slate-400 font-mono">
-                      1-Tap Return 2G SMS: <span className="text-emerald-300">{a.ack_sms}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {(activeTab === 'logistics' || activeTab === 'anomalies') && (
-          <input
-            type="text"
-            value={puFilter}
-            onChange={(e) => setPuFilter(e.target.value)}
-            placeholder="Filter by PU ID (e.g. SIM-00002), Ward, LGA, or anomaly type..."
-            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-          />
-        )}
-
-        {/* TAB 2: Track 2C Logistics Delay Predictor */}
-        {activeTab === 'logistics' && (
-          <section className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
-                  <tr>
-                    <th className="p-3">PU ID & Ward</th>
-                    <th className="p-3">Voters</th>
-                    <th className="p-3">Route / Vehicle</th>
-                    <th className="p-3">Risk & Conf</th>
-                    <th className="p-3">Plain-Language Explanation</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {filteredLogistics.slice(0, 25).map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-800/40">
-                      <td className="p-3">
-                        <div className="font-mono font-bold text-white">{item.pu_id}</div>
-                        <div className="text-slate-400">{item.ward}</div>
-                      </td>
-                      <td className="p-3 font-semibold">{item.registered_voters}</td>
-                      <td className="p-3">
-                        {item.distance_km} km • {item.vehicle} ({item.settlement})
-                      </td>
-                      <td className="p-3">
-                        <span
-                          className={`px-2 py-0.5 rounded font-semibold ${
-                            item.label === 'high_delay_risk'
-                              ? 'bg-rose-500/20 text-rose-300'
-                              : 'bg-amber-500/20 text-amber-300'
-                          }`}
-                        >
-                          {(item.confidence * 100).toFixed(0)}%
-                        </span>
-                      </td>
-                      <td className="p-3 text-slate-300">{item.explanation}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div className="kpis">
+            <div className="kpi kpi-lead">
+              <div className="l">Verified field alerts</div>
+              <div className="v">{alerts.length}</div>
+              <div className="d">signature checked</div>
             </div>
-          </section>
-        )}
-
-        {/* TAB 3: Track 2D Anomaly Explainer */}
-        {activeTab === 'anomalies' && (
-          <section className="space-y-3">
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-xs text-amber-200 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              Responsible AI Guardrail: Every flag below requires human review (`human_review_required: true`). Benign explanations are always shown; this tool never accuses fraud or declares results.
+            <div className={`kpi ${openCount > 0 ? 'kpi-warn' : ''}`}>
+              <div className="l">Awaiting ACK</div>
+              <div className="v">{openCount}</div>
+              <div className="d">{openCount === 0 ? 'all answered' : 'reply to the field'}</div>
             </div>
-            {filteredAnomalies.slice(0, 25).map((a) => (
-              <div
-                key={a.id}
-                className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-white text-sm">{a.pu_id}</span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">
-                      {a.label}
-                    </span>
-                  </div>
-                  <span className="text-xs text-slate-400">
-                    Confidence: {(a.confidence * 100).toFixed(0)}% • Human Review Required
+            <div className="kpi">
+              <div className="l">Units at high delay risk</div>
+              <div className="v">{highRiskCount}</div>
+              <div className="d">of {logistics.length.toLocaleString()} forecast · Track 2C</div>
+            </div>
+            <div className="kpi">
+              <div className="l">Result sheets to review</div>
+              <div className="v">{anomalies.length}</div>
+              <div className="d">{alertsPer1000} per 1,000 · Track 2D</div>
+            </div>
+          </div>
+
+          {activeTab === 'sms' && (
+            <div className="split">
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Verified field alerts</h2>
+                  <span className="sub">
+                    {showAllRoles ? 'RATECH and SPO' : `${session.role} queue`} · newest first ·{' '}
+                    <button type="button" className="link" onClick={() => setShowAllRoles(!showAllRoles)}>
+                      {showAllRoles ? `Only ${session.role}` : 'Show both'}
+                    </button>
                   </span>
                 </div>
-                <p className="text-xs text-slate-200">{a.explanation}</p>
-                <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs">
-                  <div className="font-semibold text-emerald-400 mb-1">
-                    Possible Benign Explanations to Check First:
+                <form
+                  className="panel-body"
+                  style={{ borderBottom: '1px solid var(--rule)' }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleIngestSms();
+                  }}
+                >
+                  <div>
+                    <label htmlFor="sms-in" className="field-label">
+                      Paste an SMS from the field
+                    </label>
+                    <div className="toolbar" style={{ flexWrap: 'nowrap' }}>
+                      <input
+                        id="sms-in"
+                        type="text"
+                        value={smsInput}
+                        onChange={(e) => setSmsInput(e.target.value)}
+                        placeholder="POP|SIM-00002|RATECH|C|BVAS_HANG_LAG|…"
+                        className="input mono"
+                        spellCheck={false}
+                        autoComplete="off"
+                      />
+                      <button type="submit" className="btn btn-green">
+                        Verify
+                      </button>
+                    </div>
+                    <p className="field-hint">
+                      The signature is checked, then the alert is matched to the INEC issue and the
+                      unit&apos;s voters.
+                    </p>
                   </div>
-                  <ul className="list-disc list-inside text-slate-400 space-y-0.5">
-                    {a.benign_explanations.map((b, i) => (
-                      <li key={i}>{b}</li>
-                    ))}
-                  </ul>
+                  {smsError && (
+                    <div className="callout callout-err" role="alert">
+                      {smsError}
+                    </div>
+                  )}
+                </form>
+
+                {visibleAlerts.length === 0 ? (
+                  <p className="empty">
+                    No {showAllRoles ? '' : `${session.role} `}alerts yet. Prepare one in the{' '}
+                    <Link href="/field" className="link">
+                      field app
+                    </Link>
+                    , copy the SMS and paste it above.
+                  </p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="dtable stack">
+                      <thead>
+                        <tr>
+                          <th>Time</th>
+                          <th>Unit</th>
+                          <th>Issue</th>
+                          <th>Route</th>
+                          <th>Severity</th>
+                          <th className="n">Voters</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleAlerts.map((a, idx) => (
+                          <tr
+                            key={`${a.pu_id}-${a.timestamp_utc}-${idx}`}
+                            className={`clickable ${a === current ? 'sel' : ''}`}
+                            onClick={() => setSelected(idx)}
+                          >
+                            <td className="num nowrap">{formatTime(a.timestamp_utc)}</td>
+                            <td className="num nowrap" style={{ fontWeight: 600 }}>
+                              <button
+                                type="button"
+                                className="link"
+                                style={{ color: 'inherit', textDecoration: 'none' }}
+                                onClick={() => setSelected(idx)}
+                              >
+                                {a.pu_id}
+                              </button>
+                            </td>
+                            <td className="full">{a.issue_title}</td>
+                            <td>
+                              <span className="tag">{a.channel}</span>
+                            </td>
+                            <td>
+                              <span className={sevClass(a.severity)}>{sevLabel(a.severity)}</span>
+                            </td>
+                            <td className="n">
+                              {a.pu_context ? a.pu_context.registered_voters.toLocaleString() : '—'}
+                            </td>
+                            <td className="nowrap">
+                              {a.status === 'DISPATCHED' ? (
+                                <span className="ok-text">ACK sent</span>
+                              ) : (
+                                <span className="warn-text">Awaiting ACK</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              <section className="panel" aria-live="polite">
+                {!current ? (
+                  <>
+                    <div className="panel-head">
+                      <h2>Alert detail</h2>
+                    </div>
+                    <p className="empty">Select an alert to see its unit, steps and reply.</p>
+                  </>
+                ) : (
+                  <>
+                    <div className="panel-head">
+                      <h2 className="num">{current.pu_id}</h2>
+                      <span className="sub">received {formatTime(current.timestamp_utc)}</span>
+                    </div>
+                    <div className="panel-body">
+                      <dl className="kv">
+                        <dt>Issue</dt>
+                        <dd>{current.issue_title}</dd>
+                        <dt>Route</dt>
+                        <dd>
+                          {current.channel} · {sevLabel(current.severity).toLowerCase()}
+                        </dd>
+                        {current.pu_context && (
+                          <>
+                            <dt>Unit</dt>
+                            <dd>
+                              {current.pu_context.settlement === 'rural' ? 'Rural' : 'Urban'} ·{' '}
+                              {current.pu_context.registered_voters.toLocaleString()} registered ·{' '}
+                              {current.pu_context.distance_to_lga_hq_km} km to LGA
+                            </dd>
+                            <dt>Network</dt>
+                            <dd>
+                              {current.pu_context.network_coverage === 'none'
+                                ? 'None'
+                                : current.pu_context.network_coverage}
+                            </dd>
+                            <dt>Ward</dt>
+                            <dd>
+                              {current.pu_context.ward}, {current.pu_context.lga}
+                            </dd>
+                          </>
+                        )}
+                      </dl>
+                      <p className="ok-text">
+                        <CheckCircle2 size={16} aria-hidden="true" style={{ display: 'inline', verticalAlign: -3 }} />{' '}
+                        Signature valid
+                      </p>
+                      <p style={{ fontSize: 14 }}>{current.explanation}</p>
+                      {current.benign_explanations.length > 0 && (
+                        <div>
+                          <div className="field-label" style={{ fontSize: 13, color: 'var(--mute)' }}>
+                            Check these ordinary causes first
+                          </div>
+                          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
+                            {current.benign_explanations.map((b, i) => (
+                              <li key={i}>{b}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      <div>
+                        <div className="field-label" style={{ fontSize: 13, color: 'var(--mute)' }}>
+                          ACK reply to the field
+                        </div>
+                        <div className="packet">{current.ack_sms}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => markDispatched(current)}
+                        disabled={current.status === 'DISPATCHED'}
+                        className="btn"
+                      >
+                        {current.status === 'DISPATCHED' ? 'ACK sent' : 'Dispatch and send ACK'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </section>
+            </div>
+          )}
+
+          {(activeTab === 'logistics' || activeTab === 'anomalies') && (
+            <div className="panel panel-body">
+              <label htmlFor="pu-filter" className="field-label" style={{ marginBottom: 0 }}>
+                Filter
+              </label>
+              <input
+                id="pu-filter"
+                type="search"
+                value={puFilter}
+                onChange={(e) => setPuFilter(e.target.value)}
+                placeholder={
+                  activeTab === 'logistics'
+                    ? 'Polling unit, ward or LGA'
+                    : 'Polling unit or flag type'
+                }
+                className="input"
+              />
+            </div>
+          )}
+
+          {activeTab === 'logistics' && (
+            <>
+              {topRisk.length > 0 && !puFilter && (
+                <section className="panel">
+                  <div className="panel-head">
+                    <h2>Where delays would cost the most votes</h2>
+                    <span className="sub">High-risk units ranked by registered voters × confidence</span>
+                  </div>
+                  {topRisk.map((x) => (
+                    <div key={x.id} className="rank">
+                      <span className="num" style={{ fontWeight: 600 }}>
+                        {x.pu_id}
+                      </span>
+                      <i
+                        className={`bar ${x.confidence >= 0.8 ? 'bar-hi' : ''}`}
+                        style={{ width: `${(x.registered_voters / maxVoters) * 100}%` }}
+                      />
+                      <span className="r voters">{x.registered_voters.toLocaleString()}</span>
+                      <span className="r">{(x.confidence * 100).toFixed(0)}%</span>
+                    </div>
+                  ))}
+                  <p className="note">Bars show registered voters; red marks 80% confidence or more.</p>
+                </section>
+              )}
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Logistics delay forecast</h2>
+                  <span className="sub">
+                    Showing {Math.min(filteredLogistics.length, 25)} of {filteredLogistics.length}
+                  </span>
                 </div>
+                {filteredLogistics.length === 0 ? (
+                  <p className="empty">No units match that filter.</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="dtable stack">
+                      <thead>
+                        <tr>
+                          <th>Unit</th>
+                          <th>Ward</th>
+                          <th className="n">Voters</th>
+                          <th>Route</th>
+                          <th>Risk</th>
+                          <th>Why</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredLogistics.slice(0, 25).map((item) => (
+                          <tr key={item.id}>
+                            <td className="num nowrap" style={{ fontWeight: 600 }}>
+                              {item.pu_id}
+                            </td>
+                            <td className="mute nowrap">{item.ward}</td>
+                            <td className="n" data-l="Voters">
+                              {item.registered_voters.toLocaleString()}
+                            </td>
+                            <td className="full">
+                              {item.distance_km} km by {item.vehicle} · {item.settlement}
+                            </td>
+                            <td>
+                              <span className={`sev ${item.label === 'high_delay_risk' ? 'sev-critical' : 'sev-high'}`}>
+                                {item.label === 'high_delay_risk' ? 'High' : 'Watch'}{' '}
+                                {(item.confidence * 100).toFixed(0)}%
+                              </span>
+                            </td>
+                            <td className="full mute">{item.explanation}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          {activeTab === 'anomalies' && (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Result sheets for review</h2>
+                <span className="sub">
+                  Showing {Math.min(filteredAnomalies.length, 25)} of {filteredAnomalies.length}
+                </span>
               </div>
-            ))}
-          </section>
-        )}
+              <div className="callout callout-warn" style={{ margin: 12 }}>
+                Every flag needs a person to review it. Ordinary explanations are listed first, and
+                PO-Pulse never alleges fraud or declares results.
+              </div>
+              {filteredAnomalies.length === 0 ? (
+                <p className="empty">No flags match that filter.</p>
+              ) : (
+                filteredAnomalies.slice(0, 25).map((a) => (
+                  <div key={a.id} className="list-row">
+                    <div className="row-top">
+                      <div className="row-tags">
+                        <span className="num" style={{ fontWeight: 700 }}>
+                          {a.pu_id}
+                        </span>
+                        <span className="tag">{a.label.replace(/_/g, ' ')}</span>
+                      </div>
+                      <span className="mute" style={{ fontSize: 13 }}>
+                        Confidence {(a.confidence * 100).toFixed(0)}%
+                      </span>
+                    </div>
+                    <p style={{ fontWeight: 600 }}>{a.explanation}</p>
+                    <div style={{ fontSize: 13, color: 'var(--mute)' }}>Check these first</div>
+                    <ul>
+                      {a.benign_explanations.map((b, i) => (
+                        <li key={i}>{b}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))
+              )}
+            </section>
+          )}
+        </div>
       </div>
     </main>
   );

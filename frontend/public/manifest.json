@@ -1,10 +1,18 @@
 {
   "name": "PO-Pulse Field Copilot",
   "short_name": "PO-Pulse",
-  "description": "Offline-first INEC Polling Unit troubleshooting & 2G SMS escalation copilot.",
+  "description": "Offline-first polling unit troubleshooting and signed 2G SMS escalation.",
   "start_url": "/field",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#047857",
-  "orientation": "portrait"
+  "background_color": "#eef1ec",
+  "theme_color": "#15171a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }

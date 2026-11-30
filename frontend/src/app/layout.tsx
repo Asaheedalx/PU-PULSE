@@ -1,30 +1,41 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+import type { Metadata, Viewport } from 'next';
+import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
+import './globals.css';
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+// Fonts are self-hosted by next/font at build time, so the field PWA keeps
+// its typography offline once the service worker has cached the app shell.
+const plexSans = IBM_Plex_Sans({
+  variable: '--font-plex-sans',
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  display: 'swap',
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const plexMono = IBM_Plex_Mono({
+  variable: '--font-plex-mono',
+  subsets: ['latin'],
+  weight: ['400', '600'],
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'PO-Pulse | Offline Electoral Field Copilot',
-  description: 'Offline-first INEC Polling Unit troubleshooting & 2G SMS escalation system.',
+  title: 'PO-Pulse | Election-day field copilot and ward desk',
+  description:
+    'Offline-first polling unit troubleshooting, signed 2G SMS escalation and ward decision support.',
   manifest: '/manifest.json',
+  icons: { icon: '/icon.svg' },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export const viewport: Viewport = {
+  themeColor: '#15171a',
+  width: 'device-width',
+  initialScale: 1,
+};
+
+export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" className={`${plexSans.variable} ${plexMono.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }

@@ -2,23 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import {
-  Wifi,
-  WifiOff,
-  ShieldAlert,
-  Send,
-  BookOpen,
-  CheckCircle2,
-  AlertTriangle,
-  Copy,
-  RefreshCw,
-  Lock,
-  Unlock,
-  GraduationCap,
-  Radio,
-  LayoutDashboard,
-} from 'lucide-react';
-import { CommandChannel, PollingUnit } from '@/lib/types';
+import { Send, Copy, RefreshCw } from 'lucide-react';
+import { Brand } from '@/components/Logo';
+import { CommandChannel, PollingUnit, SeverityLevel } from '@/lib/types';
 import {
   OFFLINE_INEC_GUIDE,
   OfflineTriageOutput,
@@ -36,6 +22,26 @@ const PU_CACHE_KEY = 'populse_cached_pus_v1';
 const OUTBOX_KEY = 'populse_offline_outbox_v1';
 const LOCKED_PU_KEY = 'populse_locked_pu_v1';
 const GATEWAY_NUMBER = '+2348000002027';
+
+
+const SEV_LABEL: Record<SeverityLevel, string> = {
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+  CRITICAL: 'Critical',
+};
+
+function sevClass(sev: SeverityLevel): string {
+  if (sev === 'CRITICAL') return 'sev sev-critical';
+  if (sev === 'HIGH') return 'sev sev-high';
+  return 'sev';
+}
+
+function channelLabel(ch: CommandChannel): string {
+  if (ch === 'SELF_RESOLVE') return 'Fix on site';
+  if (ch === 'NEEDS_REVIEW') return 'Needs review';
+  return ch;
+}
 
 export default function FieldCopilotPage() {
   const [isOnline, setIsOnline] = useState<boolean>(true);
@@ -186,371 +192,356 @@ export default function FieldCopilotPage() {
       g.signals.some((s) => s.phrase.includes(guideSearch.toLowerCase()))
   );
 
+  const pendingCount = outbox.filter((o) => !o.synced).length;
+
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 pb-16">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-20 bg-slate-900/95 border-b border-slate-800 px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-base font-bold tracking-tight text-emerald-400">
-            PO-Pulse Field Companion
-          </h1>
-          <p className="text-xs text-slate-400">
-            Offline INEC 2026 Manual & Zero-Data 2G SMS Escalation
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Mode Switcher */}
-          <div className="flex bg-slate-950 p-1 rounded-lg border border-slate-800">
-            <button
-              onClick={() => {
-                setMode('training');
-                setResult(null);
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition ${
-                mode === 'training'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <GraduationCap className="w-3.5 h-3.5" />
-              Training Mode
-            </button>
-            <button
-              onClick={() => {
-                setMode('election');
-                setResult(null);
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition ${
-                mode === 'election'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Radio className="w-3.5 h-3.5" />
-              Election Day Mode
-            </button>
+    <main className="fieldapp">
+      <header className="f-head">
+        <div className="f-head-in">
+          <div>
+            <Brand pulse="#5fd08f" />
+            {mode === 'election' && lockedPuId ? (
+              <>
+                <div className="f-pu">{lockedPuId}</div>
+                <div className="f-sub">
+                  {activePu
+                    ? `${activePu.ward} · ${activePu.registered_voters.toLocaleString()} registered`
+                    : 'Polling unit locked to this phone'}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="f-pu">{mode === 'training' ? 'Training' : 'Not activated'}</div>
+                <div className="f-sub">
+                  {mode === 'training'
+                    ? 'Practice with the offline INEC manual'
+                    : 'Enter your activation code to start'}
+                </div>
+              </>
+            )}
           </div>
-
-          <Link
-            href="/dashboard"
-            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-700"
-          >
-            <LayoutDashboard className="w-3.5 h-3.5 text-emerald-400" />
-            Ward Dashboard
-          </Link>
-
-          <div
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ${
-              isOnline
-                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-            }`}
-          >
-            {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-            {isOnline ? 'Online (RAC)' : 'Offline (2G Ready)'}
+          <div className="f-head-actions">
+            <div className="seg" role="group" aria-label="Mode">
+              <button
+                type="button"
+                aria-pressed={mode === 'election'}
+                onClick={() => {
+                  setMode('election');
+                  setResult(null);
+                }}
+              >
+                Election day
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'training'}
+                onClick={() => {
+                  setMode('training');
+                  setResult(null);
+                }}
+              >
+                Training
+              </button>
+            </div>
+            <Link href="/dashboard" className="f-head-link">
+              Ward desk
+            </Link>
           </div>
         </div>
       </header>
 
-      {/* Main Responsive 2-Column Workspace */}
-      <div className="max-w-6xl mx-auto px-6 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* LEFT COLUMN (7 cols): Provisioning + AI Triage + SMS Output */}
-        <div className="lg:col-span-7 space-y-5">
-          {/* Training Mode Banner OR Election Day BVAS-Style PU Lock */}
+      <div className={`f-conn ${isOnline ? 'on' : 'off'}`} role="status">
+        <div className="f-conn-in">
+          <span>{isOnline ? 'Online' : 'Offline · SMS still works'}</span>
+          {mode === 'election' && (
+            <span>
+              {pendingCount === 0
+                ? 'Outbox empty'
+                : `${pendingCount} waiting to sync`}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="f-wrap">
+        <div className="f-col">
           {mode === 'training' ? (
-            <section className="bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-4 flex items-start gap-3">
-              <GraduationCap className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-              <div>
-                <h2 className="text-sm font-bold text-emerald-300">
-                  Pre-Election Training Companion Mode
-                </h2>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  Open offline access to the INEC 2026 Polling Unit Guidelines. Ask any operational question (e.g., signing ballots, PO/APO arrangement, PVC rules) without locking to a Polling Unit or sending SMS alerts.
+            <section className="f-card">
+              <div className="f-card-body">
+                <h2 style={{ fontSize: 19, fontWeight: 700 }}>Training mode</h2>
+                <p>
+                  Ask about any procedure, such as signing ballots, PO and APO roles or voters
+                  without a PVC. Nothing is locked to a polling unit and no SMS is prepared.
                 </p>
               </div>
             </section>
           ) : !lockedPuId ? (
-            <section className="bg-slate-900 border border-amber-500/40 rounded-xl p-5 space-y-4">
-              <div className="flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-wider">
-                <Lock className="w-4 h-4" />
-                Election Day One-Time PU Activation
+            <section className="f-card">
+              <div className="f-card-head">
+                <h2>Activate this phone</h2>
               </div>
-              <p className="text-xs text-slate-400">
-                Enter the single-use activation code issued by your Admin or Ward Supervisor to map and lock this device to your Polling Unit.
-                {isDemoMode() && (
-                  <>
-                    {' '}Demo codes: <strong className="text-emerald-300 font-mono">PU-DEMO-0002</strong> or{' '}
-                    <strong className="text-emerald-300 font-mono">PU-DEMO-0005</strong>.
-                  </>
-                )}
-              </p>
-              <form onSubmit={handleRedeemActivationCode} className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={activationCodeInput}
-                  onChange={(e) => setActivationCodeInput(e.target.value)}
-                  placeholder="Activation Code (e.g. PU-XXXX-XXXX)"
-                  className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono uppercase text-white"
-                />
-                <button
-                  type="submit"
-                  disabled={activating}
-                  className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg"
-                >
-                  {activating ? 'Activating...' : 'Activate & Lock PU'}
-                </button>
-              </form>
-              {lockError && <p className="text-xs text-rose-400">{lockError}</p>}
-              {isDemoMode() && (
-                <button
-                  type="button"
-                  onClick={handleDemoLock}
-                  className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2 rounded-lg border border-slate-700"
-                >
-                  1-Click Demo Lock (SIM-00002 • Rural / No Internet)
-                </button>
-              )}
-            </section>
-          ) : (
-            <section className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    LOCKED TO: {lockedPuId}
-                  </span>
-                  {activePu && (
-                    <span className="text-xs text-slate-400">
-                      {activePu.ward} • {activePu.state}
-                    </span>
+              <form onSubmit={handleRedeemActivationCode} className="f-card-body">
+                <p>
+                  Enter the one-time code from your admin or ward supervisor. It locks this phone
+                  to your polling unit for election day.
+                </p>
+                <div>
+                  <label htmlFor="act-code" className="field-label">
+                    Activation code
+                  </label>
+                  <input
+                    id="act-code"
+                    type="text"
+                    value={activationCodeInput}
+                    onChange={(e) => setActivationCodeInput(e.target.value)}
+                    placeholder="PU-XXXX-XXXX"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="input input-code"
+                  />
+                  {isDemoMode() && (
+                    <p className="field-hint">
+                      Demo codes: <span className="mono">PU-DEMO-0002</span> or{' '}
+                      <span className="mono">PU-DEMO-0005</span>
+                    </p>
                   )}
                 </div>
-                <button
-                  onClick={handleUnlockPu}
-                  className="flex items-center gap-1 text-xs text-slate-400 hover:text-white"
-                >
-                  <Unlock className="w-3.5 h-3.5" />
-                  Re-provision
+                {lockError && (
+                  <div className="callout callout-err" role="alert">
+                    {lockError}
+                  </div>
+                )}
+                <button type="submit" disabled={activating} className="btn btn-lg btn-block">
+                  {activating ? 'Activating…' : 'Activate and lock'}
                 </button>
-              </div>
-              {activePu && (
-                <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                  <div className="bg-slate-950 rounded-lg p-2.5 border border-slate-800">
-                    <div className="text-slate-400">Registered Voters</div>
-                    <div className="font-bold text-white text-sm">{activePu.registered_voters}</div>
+                {isDemoMode() && (
+                  <button type="button" onClick={handleDemoLock} className="btn btn-outline btn-block">
+                    Use demo unit SIM-00002 (rural, no network)
+                  </button>
+                )}
+              </form>
+            </section>
+          ) : (
+            activePu && (
+              <section className="f-card">
+                <div className="f-card-head">
+                  <h2>
+                    {activePu.settlement === 'rural' ? 'Rural' : 'Urban'} unit · {activePu.lga}
+                  </h2>
+                  <button type="button" onClick={handleUnlockPu} className="btn btn-quiet btn-sm">
+                    Change unit
+                  </button>
+                </div>
+                <div className="f-stats">
+                  <div>
+                    <b>{activePu.registered_voters.toLocaleString()}</b>
+                    <span>registered</span>
                   </div>
-                  <div className="bg-slate-950 rounded-lg p-2.5 border border-slate-800">
-                    <div className="text-slate-400">Baseline Network</div>
-                    <div className="font-bold text-amber-300 uppercase text-sm">
-                      {activePu.network_coverage}
-                    </div>
+                  <div>
+                    <b>{activePu.network_coverage === 'none' ? 'None' : activePu.network_coverage}</b>
+                    <span>usual network</span>
                   </div>
-                  <div className="bg-slate-950 rounded-lg p-2.5 border border-slate-800">
-                    <div className="text-slate-400">Distance to LGA HQ</div>
-                    <div className="font-bold text-white text-sm">
-                      {activePu.distance_to_lga_hq_km} km
-                    </div>
+                  <div>
+                    <b>{activePu.distance_to_lga_hq_km} km</b>
+                    <span>to LGA HQ</span>
                   </div>
                 </div>
-              )}
-            </section>
+              </section>
+            )
           )}
 
-          {/* Ask / Triage Box */}
-          <section className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <ShieldAlert className="w-4 h-4 text-emerald-400" />
-              {mode === 'training'
-                ? 'Ask the Offline INEC 2026 Manual'
-                : 'Report Field Issue or Ask INEC Procedure (100% Offline)'}
+          <section className="f-card">
+            <div className="f-card-head">
+              <h2>{mode === 'training' ? 'Ask the manual' : 'Report an issue'}</h2>
+              <span className="f-label">Works offline</span>
             </div>
-            <textarea
-              rows={3}
-              value={incidentText}
-              onChange={(e) => setIncidentText(e.target.value)}
-              placeholder={
-                mode === 'training'
-                  ? 'e.g. Do I need to sign the ballot paper? / How do we arrange PO and APOs?'
-                  : 'e.g. BVAS is very slow and hanging for 5 minutes, should I reboot?'
-              }
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-sm text-white placeholder-slate-500"
-            />
-            <button
-              onClick={() => handleTriage()}
-              disabled={mode === 'election' && !lockedPuId}
-              className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-semibold py-2.5 rounded-lg text-sm transition"
-            >
-              {mode === 'training'
-                ? 'Search Offline INEC 2026 Guidance'
-                : 'Run Offline AI Triage & Build 2G SMS'}
-            </button>
+            <div className="f-card-body">
+              <div>
+                <label htmlFor="incident" className="field-label">
+                  {mode === 'training' ? 'Your question' : 'What is happening?'}
+                </label>
+                <textarea
+                  id="incident"
+                  rows={3}
+                  value={incidentText}
+                  onChange={(e) => setIncidentText(e.target.value)}
+                  placeholder={
+                    mode === 'training'
+                      ? 'e.g. Do I sign the back of the ballot paper?'
+                      : 'e.g. BVAS is hanging for 5 minutes, should I restart it?'
+                  }
+                  className="textarea"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => handleTriage()}
+                disabled={(mode === 'election' && !lockedPuId) || !incidentText.trim()}
+                className="btn btn-lg btn-block"
+              >
+                {mode === 'training' ? 'Search the manual' : 'Check and prepare SMS'}
+              </button>
+              {mode === 'election' && !lockedPuId && (
+                <p className="f-note">Activate this phone first.</p>
+              )}
+            </div>
           </section>
 
-          {/* Triage Output Card */}
           {result && (
-            <section className="bg-slate-900 border border-emerald-500/40 rounded-xl p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300">
-                  {result.channel === 'SELF_RESOLVE'
-                    ? 'INEC SOP — SELF-RESOLVE ON SITE'
-                    : `Route: ${result.channel}`}
-                </span>
-                <span className="text-xs font-semibold text-slate-300">
-                  Severity: <strong className="text-amber-300">{result.severity}</strong> • Conf:{' '}
-                  {(result.confidence * 100).toFixed(0)}%
-                </span>
+            <section className="f-card" aria-live="polite">
+              <div className="f-card-head">
+                <div>
+                  <div className="f-label">
+                    {result.channel === 'SELF_RESOLVE' ? 'Handle it' : 'Route to'}
+                  </div>
+                  <div className="f-route">{channelLabel(result.channel)}</div>
+                </div>
+                <span className={sevClass(result.severity)}>{SEV_LABEL[result.severity]}</span>
               </div>
+              <div className="f-card-body">
+                <p style={{ fontWeight: 600 }}>{result.explanation}</p>
 
-              <p className="text-xs text-slate-200">{result.explanation}</p>
-
-              {/* Abstention Override Buttons (Election Day only) */}
-              {mode === 'election' && result.label === 'needs_review' && (
-                <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
-                    <AlertTriangle className="w-4 h-4" />
-                    Low Confidence — Confirm Escalation Channel:
+                {mode === 'election' && result.label === 'needs_review' && (
+                  <div className="callout callout-warn" style={{ display: 'grid', gap: 10 }}>
+                    <b>Not sure where this goes. Choose the channel:</b>
+                    <div className="f-actions" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                      <button type="button" onClick={() => handleTriage('RATECH')} className="btn btn-outline">
+                        RATECH (BVAS)
+                      </button>
+                      <button type="button" onClick={() => handleTriage('SPO')} className="btn btn-outline">
+                        SPO (materials, conduct)
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => handleTriage('RATECH')}
-                      className="bg-slate-800 hover:bg-slate-700 text-xs font-semibold py-2 rounded border border-slate-600"
-                    >
-                      Route to RATECH (BVAS)
-                    </button>
-                    <button
-                      onClick={() => handleTriage('SPO')}
-                      className="bg-slate-800 hover:bg-slate-700 text-xs font-semibold py-2 rounded border border-slate-600"
-                    >
-                      Route to SPO (Materials/Conduct)
-                    </button>
-                  </div>
-                </div>
-              )}
+                )}
 
-              {/* Official INEC Steps */}
-              <div className="bg-slate-950 rounded-lg p-3.5 border border-slate-800 space-y-1.5">
-                <div className="text-xs font-semibold text-emerald-400">
-                  Official INEC Procedure / On-Site Steps (Zero Internet):
+                <div>
+                  <div className="f-label">INEC steps to try now</div>
+                  <ol className="f-steps">
+                    {result.self_fix_steps.map((step, idx) => (
+                      <li key={idx}>{step}</li>
+                    ))}
+                  </ol>
                 </div>
-                <ul className="list-disc list-inside text-xs text-slate-300 space-y-1">
-                  {result.self_fix_steps.map((s, idx) => (
-                    <li key={idx}>{s}</li>
-                  ))}
-                </ul>
+
+                {mode === 'election' && result.channel !== 'SELF_RESOLVE' && (
+                  <>
+                    <div>
+                      <div className="f-label">
+                        Signed SMS · {result.sms_payload.length} of 160 characters
+                      </div>
+                      <div className="packet">{result.sms_payload}</div>
+                    </div>
+                    <div className="f-actions">
+                      <a
+                        href={`sms:${GATEWAY_NUMBER}?body=${encodeURIComponent(result.sms_payload)}`}
+                        className="btn btn-lg"
+                      >
+                        <Send size={18} aria-hidden="true" />
+                        Send SMS
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(result.sms_payload);
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 2000);
+                        }}
+                        className="btn btn-lg btn-outline"
+                      >
+                        <Copy size={18} aria-hidden="true" />
+                        {copied ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                    <p className="f-note">
+                      Sends to the ward gateway {GATEWAY_NUMBER}. Any phone with SMS will do.
+                    </p>
+                  </>
+                )}
               </div>
-
-              {/* 160-Char SMS Packet (Shown ONLY in Election Day mode for RATECH/SPO escalations) */}
-              {mode === 'election' && result.channel !== 'SELF_RESOLVE' && (
-                <div className="bg-slate-950 rounded-lg p-3.5 border border-slate-700 space-y-2">
-                  <div className="flex justify-between text-xs text-slate-400">
-                    <span>HMAC-Signed 2G SMS Packet (Send from own or borrowed phone)</span>
-                    <span>{result.sms_payload.length}/160 chars</span>
-                  </div>
-                  <code className="block text-xs font-mono text-emerald-300 break-all bg-slate-900 p-2.5 rounded">
-                    {result.sms_payload}
-                  </code>
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <a
-                      href={`sms:${GATEWAY_NUMBER}?body=${encodeURIComponent(result.sms_payload)}`}
-                      className="flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2 rounded-lg"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      Send via 2G SMS
-                    </a>
-                    <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(result.sms_payload);
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 2000);
-                      }}
-                      className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2 rounded-lg"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      {copied ? 'Copied!' : 'Copy SMS'}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <p className="text-[11px] text-slate-500">
-                Guardrail: Strictly grounded in INEC 2026 Guidelines. Human review required. Zero voter PII collected.
-              </p>
+              <div className="f-foot">
+                <span>Confidence {(result.confidence * 100).toFixed(0)}%</span>
+                <span>Below 65% it asks you to choose</span>
+              </div>
             </section>
           )}
+          <p className="f-note">
+            Answers come only from the INEC 2026 guidelines and a person reviews every escalation.
+            No voter details are stored on this phone.
+          </p>
         </div>
 
-        {/* RIGHT COLUMN (5 cols): Offline INEC Manual + Local Outbox */}
-        <div className="lg:col-span-5 space-y-5">
-          {/* Offline INEC Quick-Reference Manual */}
-          <section className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <BookOpen className="w-4 h-4 text-emerald-400" />
-              Offline INEC 2026 Procedure Manual
-            </div>
-            <input
-              type="text"
-              value={guideSearch}
-              onChange={(e) => setGuideSearch(e.target.value)}
-              placeholder="Search BVAS, ballot, PVC, arrangement, secrecy..."
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-            />
-            <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-              {filteredGuide.map((item) => (
-                <details
-                  key={item.id}
-                  className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs"
+        <div className="f-col">
+          {mode === 'election' && (
+            <section className="f-card f-outbox">
+              <div className="f-card-head">
+                <h2>Outbox</h2>
+                <button
+                  type="button"
+                  onClick={syncOutbox}
+                  disabled={!isOnline || pendingCount === 0}
+                  className="btn btn-outline btn-sm"
                 >
-                  <summary className="font-semibold text-slate-200 cursor-pointer">
-                    {item.title}{' '}
-                    <span className="text-emerald-400 font-normal">({item.channel})</span>
+                  <RefreshCw size={16} aria-hidden="true" />
+                  Sync
+                </button>
+              </div>
+              {outbox.length === 0 ? (
+                <p className="f-card-body f-note">Escalations you prepare are kept here until they sync.</p>
+              ) : (
+                <div style={{ maxHeight: 260, overflowY: 'auto' }}>
+                  {outbox.map((item) => (
+                    <div key={item.id} className="r">
+                      <span className="tag">{channelLabel(item.channel)}</span>
+                      <span className="mono" style={{ fontSize: 14, overflowWrap: 'anywhere' }}>
+                        {item.issue_code}
+                      </span>
+                      <span className={item.synced ? 'ok-text' : 'f-note'} style={{ fontWeight: 600 }}>
+                        {item.synced ? 'Synced' : 'Waiting'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className="f-card">
+            <div className="f-card-head">
+              <h2>INEC manual</h2>
+              <span className="f-label">{filteredGuide.length} topics</span>
+            </div>
+            <div className="f-card-body" style={{ paddingBottom: 0 }}>
+              <label htmlFor="guide-search" className="field-label">
+                Search
+              </label>
+              <input
+                id="guide-search"
+                type="search"
+                value={guideSearch}
+                onChange={(e) => setGuideSearch(e.target.value)}
+                placeholder="BVAS, ballot, PVC, secrecy…"
+                className="input"
+              />
+            </div>
+            <div className="f-manual" style={{ marginTop: 12, borderTop: '1px solid #c9cdd2' }}>
+              {filteredGuide.length === 0 && <p className="f-card-body f-note">No topic matches that search.</p>}
+              {filteredGuide.map((item) => (
+                <details key={item.id}>
+                  <summary>
+                    <span>{item.title}</span>
+                    <span className="ch">{channelLabel(item.channel)}</span>
                   </summary>
-                  <ul className="list-disc list-inside text-slate-400 mt-2 space-y-1">
+                  <ol>
                     {item.self_fix_steps.map((step, i) => (
                       <li key={i}>{step}</li>
                     ))}
-                  </ul>
+                  </ol>
                 </details>
               ))}
             </div>
           </section>
-
-          {/* Local Outbox Queue (Election Day mode) */}
-          {mode === 'election' && outbox.length > 0 && (
-            <section className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-300">
-                  Local Device Outbox ({outbox.length} saved)
-                </span>
-                <button
-                  onClick={syncOutbox}
-                  disabled={!isOnline}
-                  className="flex items-center gap-1 text-xs text-emerald-400 disabled:text-slate-600"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Sync to RAC
-                </button>
-              </div>
-              <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                {outbox.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between text-xs bg-slate-950 px-3 py-2 rounded border border-slate-800"
-                  >
-                    <span className="font-mono text-slate-300 truncate max-w-[75%]">
-                      {item.channel} • {item.issue_code}
-                    </span>
-                    <span className={item.synced ? 'text-emerald-400' : 'text-amber-400'}>
-                      {item.synced ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 inline" />
-                      ) : (
-                        'Queued'
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
         </div>
       </div>
     </main>

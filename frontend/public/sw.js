@@ -1,4 +1,4 @@
-const CACHE_NAME = 'po-pulse-offline-v1';
+const CACHE_NAME = 'po-pulse-offline-v2';
 const PRECACHE_URLS = ['/field', '/manifest.json', '/v1/polling-units'];
 
 self.addEventListener('install', (event) => {
