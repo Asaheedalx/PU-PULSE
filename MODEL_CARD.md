@@ -29,9 +29,9 @@
 | Component | Model / Algorithm | Execution Environment | Key Parameters & Guardrails |
 | :--- | :--- | :--- | :--- |
 | **1. Conversational RAG Assistant** | `gemini-3.5-flash-lite` | Server (`/v1/ask`) | `temperature: 0.0`, `maxOutputTokens: 1000`, 6-turn chat history, strict manual-only system prompt. |
-| **2. Offline Neural Matcher** | `all-MiniLM-L6-v2` (ONNX quantized) | Browser (`@huggingface/transformers`) | Cosine similarity over local INEC guide embeddings; handles synonyms and Nigerian Pidgin offline. |
-| **3. Deterministic Field Triage** | Weighted Signal & Rule Engine | Browser (`offline-guide.ts`) | Phrase-weight scoring (`>= 1.5` match threshold), `0.65` abstention floor, automatic `HIGH -> CRITICAL` escalation for PUs with `>= 1,000` voters and `none` network. |
-| **4. Logistics Delay Predictor** | Weighted Multi-Factor Risk Model | Server (`track2-engines.ts`) | Scores distance (`>= 25km`, `>= 45km`), rural terrain, boat/motorcycle transport, late RAC dispatch (`>= 8:00`), incomplete kits, and `none`/`2G` network; ranks by `confidence * registered_voters`. |
+| **2. Offline Neural Matcher** | `Xenova/all-MiniLM-L6-v2` (ONNX `q8` quantized) | Browser (`src/lib/neural-triage.ts`) | Computes normalized embeddings locally via `@huggingface/transformers` (`useBrowserCache: true`) and ranks cosine similarity against offline guide items for English and Nigerian Pidgin. |
+| **3. Deterministic Field Triage** | Weighted Signal & Rule Engine | Browser (`src/lib/offline-guide.ts`) | Phrase-weight scoring (`>= 1.5` match threshold), `0.65` abstention floor, automatic `HIGH -> CRITICAL` escalation for PUs with `>= 1,000` voters and `none` network. |
+| **4. Logistics Delay Predictor** | Trained Logistic Regression (`StandardScaler` + Sigmoid) | Server (`src/lib/logistics-ml.ts`) | Loads trained parameters (`scaler_mean`, `scaler_scale`, `coefficients`, `intercept`) from `data/logistics_model_weights.json` across 6 standardized PU features, computes sigmoid delay probability, ranks top feature drivers, and assigns `HIGH` / `MEDIUM` / `LOW` risk tiers. |
 | **5. Result Anomaly Explainer** | Deterministic Audit Rules | Server (`track2-engines.ts`) | Detects over-voting (`accredited > registered`), sum mismatch, duplicate adjacent PU rows, and round-number patterns; pairs every flag with 2+ benign explanations. |
 
 ---
@@ -41,7 +41,7 @@
   - *INEC Regulations and Guidelines for the Conduct of Elections, 2026* (Electoral Act 2026)
   - *INEC Standard Election Day Voting Procedures*
   - *INEC Electronic Transmission & Collation of Results Guide*
-- **Operational Dataset:** 900 synthetic Polling Units (`synthetic_polling_units_900.csv`), synthetic logistics dispatch records, and synthetic result sheets. Zero real voter PII or live biometric data is used.
+- **Operational Dataset:** 900 synthetic Polling Units (`polling_units_synthetic.csv`), synthetic logistics dispatch records, and synthetic result sheets. Zero real voter PII or live biometric data is used.
 
 ---
 

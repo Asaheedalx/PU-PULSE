@@ -114,7 +114,7 @@ POP|<PU_ID>|<CHANNEL>|<SEV>|<ISSUE_CODE>|<OFFICER_NOTE_55>|<TS36>|<HMAC8>
 ---
 
 ## 7. Production Scaling Strategy (900 -> 176,846 Polling Units)
-- **Hackathon Prototype:** Uses 900 synthetic Polling Units (`synthetic_polling_units_900.csv`) to uphold ethical AI and data-privacy standards.
+- **Hackathon Prototype:** Uses 900 synthetic Polling Units (`polling_units_synthetic.csv`) to uphold ethical AI and data-privacy standards.
 - **National Production Deployment:**
   - National HQ imports the full 176,846-PU register via an asynchronous background worker into indexed MongoDB collections (`state`, `lga`, `ward`).
   - Field Apps never download the national register; during RAC activation, each phone fetches and caches **only the 10–20 Polling Units in its assigned Ward** (< 15 KB payload).
