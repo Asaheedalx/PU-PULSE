@@ -9,7 +9,7 @@ export default function HomePage() {
           <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
             #AI4Elections Hackathon • Track 2
           </span>
-          <h1 className="text-2xl font-bold text-white mt-1">PO-Pulse</h1>
+          <h1 className="text-2xl font-bold text-white mt-1">PU-PULSE</h1>
           <p className="text-sm text-slate-400 mt-1">
             Offline-First Polling Unit Copilot, 2G SMS Escalation Router & Ward Decision Support Dashboard.
           </p>

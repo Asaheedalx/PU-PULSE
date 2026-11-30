@@ -1,39 +1,60 @@
-### File 5: `MODEL_CARD.md`
-```markdown
-# Model / System Card — PO-Pulse
+# PU-Pulse Model Card
 
-## Summary
-**PO-Pulse** (v0.1.0, November 2026, Author: Saheed Adepoju) is a hybrid rule-based and risk-scoring decision-support system for offline Polling Unit incident triage, Track 2C logistics delay forecasting, and Track 2D result-sheet anomaly explanation.
+## 1. Model Details
+- **System Name:** PU-Pulse Hybrid Electoral Intelligence Engine
+- **Version:** 1.0 (2026 INEC Guidelines Aligned)
+- **Architecture Type:** Hybrid Cloud-Edge AI (Cloud Grounded RAG + Browser ONNX Semantic Embeddings + Deterministic Rule/Risk Engines)
+- **Primary Languages:** English and Nigerian Pidgin (input understanding)
+- **License / Deployment Context:** Open prototype designed for civic-tech and electoral operations support in Nigeria.
 
-## Intended use
-- **Primary users:** Polling Unit officials (PO, APO I–III), SPOs, and RATECHs.
-- **Intended tasks:** Offline troubleshooting lookup, RATECH vs. SPO escalation routing over 2G SMS, logistics delay prioritization, and flagging arithmetic/consistency anomalies for human verification.
-- **Out-of-scope uses:** Declaring election results, alleging fraud, profiling voters, or political persuasion.
+---
 
-## Training and data
-Built and evaluated exclusively on the #AI4Elections synthetic data pack (100% synthetic, 0% real/personal data). See `DATASHEET.md`.
+## 2. Intended Use & Out-of-Scope Uses
 
-## Evaluation
-| Slice (Task) | n | Precision | Recall | F1 | Notes |
-|---|---|---|---|---|---|
-| Track 2D (Held-out Anomalies) | 900 | 1.0000 | 1.0000 | 1.0000 | 46.7 alerts / 1,000 records; synthetic arithmetic injections |
-| Track 2C (Logistics Delays) | 300 | 0.6941 | 0.6629 | 0.6782 | Threshold 0.65; prioritizes high-voter rural units |
+### Intended Uses
+1. **Voter Education:** Answering citizen questions about voting hours, PVC/downloadable copy eligibility, BVAS accreditation, priority queues, and spoilt ballot replacement strictly from official INEC guidelines.
+2. **Ad-Hoc Staff Refresher Training:** Helping prospective POs and APOs I–III review polling unit setup, ballot endorsement, and close-of-poll procedures.
+3. **Election Day Field Triage:** Assisting assigned Presiding Officers in diagnosing BVAS hardware faults, material shortages, or conduct disputes offline and routing verified 2G SMS alerts to RATECH or SPO.
+4. **Logistics & Audit Decision Support:** Highlighting hard-to-reach Polling Units prior to deployment and surfacing statistical anomalies with benign explanations for human review.
 
-## Error analysis
-- **False positives:** Unnecessary SPO/RATECH dispatch or manual sheet re-check (minor operational overhead borne by Ward supervisors).
-- **False negatives:** Delayed response to an urban delivery bottleneck or unmapped local phrasing (borne by voters waiting in queues; mitigated by manual override buttons).
+### Out-of-Scope Uses (Strictly Prohibited)
+- **Not a Result Collation or Voting System:** PU-Pulse never records, transmits, or tallies election votes (which remain strictly within INEC's BVAS and IReV).
+- **Not an Autonomous Legal Authority:** PU-Pulse does not issue binding legal rulings or override human INEC officials.
+- **Not a Fraud Accusation Tool:** Statistical anomaly flags are strictly human-review prompts, never automated accusations of malpractice.
 
-## Fairness and bias
-Tested across synthetic rural/urban settlements and `none`/`2G`/`3G`/`4G` network tiers. Rural and low-connectivity units are intentionally protected from silent drop-offs via 2G SMS fallback and voter-weighted priority scoring.
+---
 
-## Uncertainty and abstention
-Field triage computes a bounded confidence score (`0.42–0.96`). Any score below **`0.65`** triggers abstention (`label: "needs_review"`), requiring the officer to tap **RATECH** or **SPO** manually.
+## 3. Component-by-Component Intelligence Breakdown
 
-## Human oversight
-Every API output sets `human_review_required: true`. Supervisors review plain-language and benign explanations before taking action.
+| Component | Model / Algorithm | Execution Environment | Key Parameters & Guardrails |
+| :--- | :--- | :--- | :--- |
+| **1. Conversational RAG Assistant** | `gemini-3.5-flash-lite` | Server (`/v1/ask`) | `temperature: 0.0`, `maxOutputTokens: 1000`, 6-turn chat history, strict manual-only system prompt. |
+| **2. Offline Neural Matcher** | `all-MiniLM-L6-v2` (ONNX quantized) | Browser (`@huggingface/transformers`) | Cosine similarity over local INEC guide embeddings; handles synonyms and Nigerian Pidgin offline. |
+| **3. Deterministic Field Triage** | Weighted Signal & Rule Engine | Browser (`offline-guide.ts`) | Phrase-weight scoring (`>= 1.5` match threshold), `0.65` abstention floor, automatic `HIGH -> CRITICAL` escalation for PUs with `>= 1,000` voters and `none` network. |
+| **4. Logistics Delay Predictor** | Weighted Multi-Factor Risk Model | Server (`track2-engines.ts`) | Scores distance (`>= 25km`, `>= 45km`), rural terrain, boat/motorcycle transport, late RAC dispatch (`>= 8:00`), incomplete kits, and `none`/`2G` network; ranks by `confidence * registered_voters`. |
+| **5. Result Anomaly Explainer** | Deterministic Audit Rules | Server (`track2-engines.ts`) | Detects over-voting (`accredited > registered`), sum mismatch, duplicate adjacent PU rows, and round-number patterns; pairs every flag with 2+ benign explanations. |
 
-## Ethical and legal considerations
-Strictly nonpartisan, aligned with NDPA 2023 data-minimization principles (zero voter PII collected), and operates completely out-of-band from live INEC/BVAS systems.
+---
 
-## Maintenance
-Rule weights, Pidgin/local-language vocabularies, and logistics thresholds are version-controlled in `src/lib/` and re-benchmarked via `scripts/evaluate_track2.py` on every change.
+## 4. Reference Data & Grounding
+- **Official Electoral Guidelines:** Grounded in user-uploaded official INEC documents stored in MongoDB, including:
+  - *INEC Regulations and Guidelines for the Conduct of Elections, 2026* (Electoral Act 2026)
+  - *INEC Standard Election Day Voting Procedures*
+  - *INEC Electronic Transmission & Collation of Results Guide*
+- **Operational Dataset:** 900 synthetic Polling Units (`synthetic_polling_units_900.csv`), synthetic logistics dispatch records, and synthetic result sheets. Zero real voter PII or live biometric data is used.
+
+---
+
+## 5. Safety, Fairness & Human-in-the-Loop (HITL) Guardrails
+1. **Strict Manual Grounding & Abstention:** The online LLM is explicitly instructed to answer *only* from the uploaded INEC manual. When asked about topics outside the uploaded text, it abstains rather than hallucinating electoral law.
+2. **Offline Confidence Abstention (`< 0.65`):** If an Election Day officer's offline report is ambiguous or below the `0.65` confidence threshold, PU-Pulse abstains (`needs_review`) and prompts the human officer to manually select **RATECH** or **SPO**.
+3. **Mandatory Human Review (`human_review_required: true`):** Every triage output, SMS decode, logistics prediction, and anomaly flag carries `human_review_required: true`. No automated dispatch or enforcement occurs without a human officer's action.
+4. **Benign-First Anomaly Framing:** Every statistical anomaly presented to supervisors includes plausible non-malicious causes (e.g., manual transcription error under low light, under-voting) to prevent false alarms.
+5. **Role Isolation:** Online Voter and Trainee sessions never fall back to the offline field triage model, preventing internal escalation codes (`RATECH`, `SPO`, `Urgency`) from leaking to citizens.
+
+---
+
+## 6. Known Limitations
+- **Scanned Image PDFs:** The server-side PDF parser (`unpdf`) extracts selectable text only. Image-only scanned PDFs require an OCR pass (e.g., Google Docs / Tesseract -> `.txt`) prior to upload in `/admin`.
+- **Offline Conversational Depth:** In zero-network mode, PU-Pulse provides structured INEC troubleshooting steps rather than open-ended conversation, trading conversational flexibility for 100% deterministic reliability and zero latency.
+- **Browser Model Warmup:** The local ONNX embedding model requires a one-time download (~23 MB) while online before it is cached by the browser for offline use.

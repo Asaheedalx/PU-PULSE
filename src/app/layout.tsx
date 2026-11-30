@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'PO-Pulse | Offline Electoral Field Copilot',
+  title: 'PU-PULSE | Offline Electoral Field Copilot',
   description: 'Offline-first INEC Polling Unit troubleshooting & 2G SMS escalation system.',
   manifest: '/manifest.json',
 };

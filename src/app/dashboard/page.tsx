@@ -1,591 +1,901 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Radio,
-  Truck,
-  ShieldCheck,
-  AlertTriangle,
   CheckCircle2,
-  Smartphone,
-  Lock,
+  ShieldCheck,
+  KeyRound,
   LogOut,
+  AlertTriangle,
+  Radio,
+  X,
+  Lock,
+  Wrench,
+  ClipboardCheck,
+  BookOpen,
+  Send,
   MapPin,
-  Users,
-  WifiOff,
+  Menu,
+  RefreshCw,
 } from 'lucide-react';
+import { GuideItem } from '@/lib/offline-guide';
 
-interface LogisticsItem {
-  id: string;
-  pu_id: string;
-  lga: string;
+interface WardSession {
+  role: 'RATECH' | 'SPO';
+  code: string;
   ward: string;
-  settlement: string;
-  vehicle: string;
-  distance_km: number;
-  dispatch_hour: number;
-  materials_complete: boolean;
-  registered_voters: number;
-  network_coverage: string;
-  label: string;
-  confidence: number;
-  priority_index: number;
-  explanation: string;
 }
 
-interface AnomalyItem {
+interface FieldAlert {
   id: string;
   pu_id: string;
-  label: string;
-  confidence: number;
-  explanation: string;
-  benign_explanations: string[];
-  metrics: {
-    registered_voters: number;
-    accredited_voters: number;
-    total_cast: number;
-  };
-}
-
-interface DecodedSmsAlert {
-  pu_id: string;
+  state?: string | null;
+  lga?: string | null;
+  ward?: string | null;
   channel: string;
   severity: string;
   issue_code: string;
   issue_title: string;
   explanation: string;
-  benign_explanations: string[];
-  pu_context: {
-    ward: string;
-    lga: string;
-    state: string;
-    settlement: string;
-    registered_voters: number;
-    network_coverage: string;
-    distance_to_lga_hq_km: number;
+  pu_context?: {
+    state?: string;
+    lga?: string;
+    ward?: string;
+    settlement?: string;
+    registered_voters?: number;
+    network_coverage?: string;
+    distance_to_lga_hq_km?: number;
   } | null;
-  timestamp_utc: string;
-  ack_sms: string;
+  raw_sms: string;
   status: 'OPEN' | 'DISPATCHED';
+  claimed_by?: string | null;
+  claimed_at?: string | null;
+  timestamp_utc: string;
 }
 
-interface WardSession {
-  role: 'SPO' | 'RATECH';
-  wardCode: string;
+interface PriorityUnit {
+  pu_id: string;
+  state: string;
+  lga: string;
+  ward: string;
+  registered_voters: number;
+  distance_to_lga_hq_km: number;
+  network_coverage: string;
+  risk_probability: number;
+  risk_tier: 'HIGH' | 'MEDIUM' | 'LOW';
+  top_drivers: string[];
 }
 
-const SESSION_KEY = 'populse_ward_session_v1';
+interface PollingUnit {
+  pu_id: string;
+  state: string;
+  lga: string;
+  ward: string;
+  registered_voters: number;
+}
 
-export default function WardDashboardPage() {
+const WARD_SESSION_KEY = 'populse_ward_officer_v1';
+
+const QUICK_SMS_REPLIES = [
+  'Hold BVAS power button 10s to hard-reboot, then retry.',
+  'Switch BVAS to Facial Accreditation mode under shade.',
+  'Officer en route to your Polling Unit — ETA 20 mins.',
+];
+
+function formatTime(iso?: string | null) {
+  if (!iso) return '--:--';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '--:--';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+export default function WardSupportDesk() {
   const [session, setSession] = useState<WardSession | null>(null);
-  const [loginRole, setLoginRole] = useState<'SPO' | 'RATECH'>('RATECH');
-  const [loginWard, setLoginWard] = useState('Benue L1-W1');
-  const [loginPin, setLoginPin] = useState('');
+  const [wardCodeInput, setWardCodeInput] = useState('');
   const [loginError, setLoginError] = useState('');
 
-  const [scopeAllWards, setScopeAllWards] = useState(true);
-  const [showAllRoles, setShowAllRoles] = useState(false);
-  const [activeTab, setActiveTab] = useState<'sms' | 'logistics' | 'anomalies'>('sms');
+  const [activeTab, setActiveTab] = useState<'alerts' | 'priority' | 'codes' | 'manual'>('alerts');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [spoFilter, setSpoFilter] = useState<'ALL' | 'SPO' | 'RATECH'>('ALL');
+  const [alerts, setAlerts] = useState<FieldAlert[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [priorityUnits, setPriorityUnits] = useState<PriorityUnit[]>([]);
+  const [pus, setPus] = useState<PollingUnit[]>([]);
+  const [manual, setManual] = useState<GuideItem[]>([]);
+  const [manualSearch, setManualSearch] = useState('');
+
+  const [replyText, setReplyText] = useState('');
+  const [handlingId, setHandlingId] = useState<string | null>(null);
+
+  const [selectedPuForCode, setSelectedPuForCode] = useState('');
+  const [issuedCodeMsg, setIssuedCodeMsg] = useState('');
+
+  const [showDemoSms, setShowDemoSms] = useState(false);
   const [smsInput, setSmsInput] = useState('');
   const [smsError, setSmsError] = useState('');
-  const [alerts, setAlerts] = useState<DecodedSmsAlert[]>([]);
-
-  const [logistics, setLogistics] = useState<LogisticsItem[]>([]);
-  const [highRiskCount, setHighRiskCount] = useState(0);
-
-  const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
-  const [alertsPer1000, setAlertsPer1000] = useState(0);
-  const [puFilter, setPuFilter] = useState('');
+  const [savingSms, setSavingSms] = useState(false);
 
   useEffect(() => {
-    const saved = localStorage.getItem(SESSION_KEY);
+    const saved = localStorage.getItem(WARD_SESSION_KEY);
     if (saved) {
       try {
         setSession(JSON.parse(saved));
       } catch {}
     }
-
-    fetch('/v1/logistics/predict')
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d.predictions)) {
-          setLogistics(d.predictions);
-          setHighRiskCount(d.high_delay_risk_count || 0);
-        }
-      })
-      .catch(() => {});
-
-    fetch('/v1/anomalies/explain')
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d.flagged)) {
-          setAnomalies(d.flagged);
-          setAlertsPer1000(d.alerts_per_1000 || 0);
-        }
-      })
-      .catch(() => {});
   }, []);
 
-  function handleLogin(e: React.FormEvent) {
+  async function loadData() {
+    setRefreshing(true);
+    try {
+      const [aRes, lRes, pRes, mRes] = await Promise.all([
+        fetch('/v1/alerts').then((r) => r.json()).catch(() => ({ alerts: [] })),
+        fetch('/v1/logistics/predict?limit=10').then((r) => r.json()).catch(() => ({})),
+        fetch('/v1/polling-units').then((r) => r.json()).catch(() => ({ units: [] })),
+        fetch('/v1/manual').then((r) => r.json()).catch(() => ({ items: [] })),
+      ]);
+
+      if (Array.isArray(aRes.alerts)) setAlerts(aRes.alerts);
+      if (Array.isArray(lRes.predictions)) setPriorityUnits(lRes.predictions);
+      if (Array.isArray(pRes.units)) setPus(pRes.units);
+      if (Array.isArray(mRes.items)) setManual(mRes.items);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  useEffect(() => {
+    if (session) loadData();
+  }, [session]);
+
+  const visibleAlerts = useMemo(() => {
+    if (!session) return [];
+    if (session.role === 'RATECH') {
+      return alerts.filter((a) => a.channel?.toUpperCase() === 'RATECH');
+    }
+    if (spoFilter === 'ALL') return alerts;
+    return alerts.filter((a) => a.channel?.toUpperCase() === spoFilter);
+  }, [alerts, session, spoFilter]);
+
+  const selectedAlert = useMemo(
+    () => visibleAlerts.find((a) => a.id === selectedId) || visibleAlerts[0] || null,
+    [visibleAlerts, selectedId]
+  );
+
+  const pendingCount = useMemo(
+    () => visibleAlerts.filter((a) => a.status === 'OPEN').length,
+    [visibleAlerts]
+  );
+  const handledCount = visibleAlerts.length - pendingCount;
+  const responseRate = visibleAlerts.length
+    ? Math.round((handledCount / visibleAlerts.length) * 100)
+    : 100;
+
+  const wardPus = useMemo(() => {
+    if (!session) return [];
+    const exact = pus.filter((u) => u.ward.toLowerCase() === session.ward.toLowerCase());
+    return exact.length > 0 ? exact : pus.slice(0, 30);
+  }, [pus, session]);
+
+  const filteredManual = useMemo(() => {
+    const q = manualSearch.toLowerCase();
+    return manual.filter(
+      (m) =>
+        m.title.toLowerCase().includes(q) ||
+        m.category.toLowerCase().includes(q) ||
+        m.self_fix_steps.some((s) => s.toLowerCase().includes(q))
+    );
+  }, [manual, manualSearch]);
+
+  async function handleCodeLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoginError('');
-    if (!loginWard.trim()) {
-      setLoginError('Please enter your assigned Ward Code (e.g. Benue L1-W1).');
+    if (!wardCodeInput.trim()) {
+      setLoginError('Enter your Ward Access Code issued by INEC ICT.');
       return;
     }
-    if (loginPin.trim() !== '2027') {
-      setLoginError('Invalid RAC Provisioning PIN. Use demo PIN: 2027');
-      return;
+    try {
+      const res = await fetch('/v1/field/activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: wardCodeInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setLoginError(data?.error?.message || 'Invalid or revoked access code.');
+        return;
+      }
+      const role = data.activation.role;
+      if (role !== 'RATECH' && role !== 'SPO') {
+        setLoginError('This code is for a Polling Unit Officer. Please use the Field App.');
+        return;
+      }
+      const nextSession: WardSession = {
+        role,
+        code: data.activation.code,
+        ward: data.activation.scope_id,
+      };
+      setSession(nextSession);
+      localStorage.setItem(WARD_SESSION_KEY, JSON.stringify(nextSession));
+    } catch {
+      setLoginError('Unable to verify code. Try the Demo Sign-In buttons below.');
     }
-    const nextSession: WardSession = { role: loginRole, wardCode: loginWard.trim() };
+  }
+
+  function handleDemoSignIn(role: 'RATECH' | 'SPO') {
+    const nextSession: WardSession = {
+      role,
+      code: role === 'RATECH' ? 'RAT-BENUE-2027' : 'SPO-BENUE-2027',
+      ward: 'Benue L1-W1',
+    };
     setSession(nextSession);
-    localStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
+    localStorage.setItem(WARD_SESSION_KEY, JSON.stringify(nextSession));
+    setActiveTab('alerts');
   }
 
-  function handleDemoLogin() {
-    const demo: WardSession = { role: 'RATECH', wardCode: 'Benue L1-W1' };
-    setSession(demo);
-    localStorage.setItem(SESSION_KEY, JSON.stringify(demo));
-  }
-
-  function handleLogout() {
+  function handleSignOut() {
     setSession(null);
-    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(WARD_SESSION_KEY);
   }
 
-  async function handleIngestSms() {
-    setSmsError('');
-    if (!smsInput.trim()) return;
-
-    const res = await fetch('/v1/sms/ingest', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sms: smsInput }),
-    });
-    const data = await res.json();
-
-    if (!res.ok || !data.valid) {
-      setSmsError(data.error || 'Invalid HMAC signature or packet format.');
-      return;
-    }
-
-    setAlerts((prev) => [{ ...data.decoded, status: 'OPEN' }, ...prev]);
-    setSmsInput('');
-  }
-
-  function markDispatched(idx: number) {
-    setAlerts((prev) =>
-      prev.map((a, i) => (i === idx ? { ...a, status: 'DISPATCHED' } : a))
-    );
-  }
-
-  /* ---------- WARD SUPERVISOR LOGIN GATE ---------- */
+  /* ---------------- WARD OFFICER SIGN-IN SCREEN ---------------- */
   if (!session) {
     return (
-      <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-7 space-y-5">
-          <div className="flex items-center gap-2 text-emerald-400">
+      <main className="min-h-screen bg-[#F4F6F8] text-[#111827] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-7 space-y-5 shadow-sm">
+          <div className="flex items-center gap-2 text-[#14532D]">
             <Lock className="w-5 h-5" />
             <span className="text-xs font-bold uppercase tracking-wider">
-              RAC Provisioning Gate
+              PU-Pulse Ward Support Desk
             </span>
           </div>
           <div>
-            <h1 className="text-xl font-bold text-white">Ward Command Login</h1>
-            <p className="text-xs text-slate-400 mt-1">
-              Pre-configured Ward access for SPO & RATECH supervisors. Synthetic demo PIN: <strong className="text-emerald-300">2027</strong>.
+            <h1 className="text-xl font-bold text-[#111827]">RATECH & SPO Sign In</h1>
+            <p className="text-xs text-slate-500 mt-1">
+              Sign in with your Ward Access Code to manage Polling Unit support in your Ward.
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Supervisor Role</label>
-              <div className="grid grid-cols-2 gap-2">
-                {(['RATECH', 'SPO'] as const).map((r) => (
-                  <button
-                    type="button"
-                    key={r}
-                    onClick={() => setLoginRole(r)}
-                    className={`py-2 rounded-lg text-xs font-semibold border ${
-                      loginRole === r
-                        ? 'bg-emerald-600/20 border-emerald-500 text-emerald-300'
-                        : 'bg-slate-950 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Assigned Ward Code</label>
-              <input
-                type="text"
-                value={loginWard}
-                onChange={(e) => setLoginWard(e.target.value)}
-                placeholder="e.g. Benue L1-W1"
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">RAC Provisioning PIN</label>
-              <input
-                type="password"
-                value={loginPin}
-                onChange={(e) => setLoginPin(e.target.value)}
-                placeholder="Enter 2027"
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"
-              />
-            </div>
-
-            {loginError && <p className="text-xs text-rose-400">{loginError}</p>}
-
+          <form onSubmit={handleCodeLogin} className="space-y-3">
+            <input
+              type="text"
+              value={wardCodeInput}
+              onChange={(e) => setWardCodeInput(e.target.value)}
+              placeholder="Ward Access Code (e.g. RAT-BENUE-A1B2)"
+              className="w-full bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-2.5 text-xs font-mono text-[#111827]"
+            />
+            {loginError && <p className="text-xs text-[#B91C1C] font-medium">{loginError}</p>}
             <button
               type="submit"
-              className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-lg text-sm"
+              className="w-full bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold py-2.5 rounded-lg"
             >
-              Unlock Ward Dashboard
+              Sign In to Ward Desk
             </button>
           </form>
 
-          <button
-            onClick={handleDemoLogin}
-            className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2.5 rounded-lg border border-slate-700"
-          >
-            1-Click Judge Demo Login (RATECH • Benue L1-W1)
-          </button>
+          <div className="border-t border-slate-100 pt-4 space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 text-center">
+              Quick Demo Access (Benue L1-W1)
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleDemoSignIn('RATECH')}
+                className="flex items-center justify-center gap-1.5 bg-[#E9EFEA] hover:bg-[#DCE7DF] text-[#14532D] border border-[#C5D6C8] text-xs font-semibold py-2.5 rounded-lg"
+              >
+                <Wrench className="w-3.5 h-3.5" /> Sign in as RATECH
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoSignIn('SPO')}
+                className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-[#111827] border border-slate-200 text-xs font-semibold py-2.5 rounded-lg"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" /> Sign in as SPO
+              </button>
+            </div>
+          </div>
         </div>
       </main>
     );
   }
 
-  const visibleAlerts = showAllRoles
-    ? alerts
-    : alerts.filter((a) => a.channel === session.role || a.channel === 'NEEDS_REVIEW');
+  /* ---------------- ACTION HANDLERS ---------------- */
+  async function handleResolve(alertId: string, method: 'SITE_VISIT' | 'SMS_REPLY') {
+    if (!session) return;
+    setHandlingId(alertId);
+    const note =
+      method === 'SITE_VISIT'
+        ? `${session.role} • Resolved on Site Visit`
+        : `${session.role} • SMS Sent: "${replyText.trim() || 'Support dispatched'}"`;
 
-  const scopedLogistics = scopeAllWards
-    ? logistics
-    : logistics.filter((item) => item.ward.toLowerCase() === session.wardCode.toLowerCase());
+    try {
+      const res = await fetch(`/v1/alerts/${alertId}/claim`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ claimed_by: note }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAlerts((prev) =>
+          prev.map((a) =>
+            a.id === alertId
+              ? {
+                  ...a,
+                  status: 'DISPATCHED',
+                  claimed_by: data.claimed_by || note,
+                  claimed_at: data.claimed_at || new Date().toISOString(),
+                }
+              : a
+          )
+        );
+        setReplyText('');
+      }
+    } finally {
+      setHandlingId(null);
+    }
+  }
 
-  const filteredLogistics = scopedLogistics.filter(
-    (item) =>
-      item.pu_id.toLowerCase().includes(puFilter.toLowerCase()) ||
-      item.ward.toLowerCase().includes(puFilter.toLowerCase()) ||
-      item.lga.toLowerCase().includes(puFilter.toLowerCase())
-  );
+  async function handleIssuePuCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedPuForCode || !session) return;
+    const pu = pus.find((u) => u.pu_id === selectedPuForCode);
+    const res = await fetch('/v1/admin/codes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        role: 'PO',
+        scope_id: selectedPuForCode,
+        state: pu?.state || '',
+        lga: pu?.lga || '',
+        issued_by: `RATECH (${session.ward})`,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setIssuedCodeMsg(`Access Code for ${selectedPuForCode}: ${data.code}`);
+      setSelectedPuForCode('');
+    }
+  }
 
-  const filteredAnomalies = anomalies.filter(
-    (a) =>
-      a.pu_id.toLowerCase().includes(puFilter.toLowerCase()) ||
-      a.label.toLowerCase().includes(puFilter.toLowerCase())
-  );
+  async function handleDemoSmsSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!smsInput.trim()) return;
+    setSavingSms(true);
+    setSmsError('');
+    try {
+      const res = await fetch('/v1/sms/ingest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sms: smsInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSmsError(data?.error?.message || 'Could not verify this SMS.');
+      } else {
+        setSmsInput('');
+        setShowDemoSms(false);
+        await loadData();
+        if (data?.decoded?.id) setSelectedId(data.decoded.id);
+      }
+    } catch {
+      setSmsError('Network error.');
+    } finally {
+      setSavingSms(false);
+    }
+  }
+
+  const navItems = [
+    {
+      id: 'alerts',
+      label: session.role === 'RATECH' ? 'BVAS & Tech Alerts' : 'Ward Alerts',
+      icon: Radio,
+      badge: pendingCount,
+      show: true,
+    },
+    {
+      id: 'codes',
+      label: 'Issue PU Code',
+      icon: KeyRound,
+      badge: null,
+      show: session.role === 'RATECH',
+    },
+    {
+      id: 'priority',
+      label: 'Priority Units',
+      icon: MapPin,
+      badge: priorityUnits.length,
+      show: true,
+    },
+    {
+      id: 'manual',
+      label: 'INEC Manual',
+      icon: BookOpen,
+      badge: null,
+      show: true,
+    },
+  ].filter((n) => n.show);
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 pb-16">
-      <header className="bg-slate-900 border-b border-slate-800 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div className="h-screen overflow-hidden bg-[#F4F6F8] text-[#111827] flex">
+      {/* MOBILE OVERLAY */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 bg-black/40 z-30 lg:hidden"
+        />
+      )}
+
+      {/* LOCKED DARK EXECUTIVE SIDEBAR */}
+      <aside
+        className={`fixed lg:static inset-y-0 left-0 z-40 w-60 shrink-0 bg-[#0F172A] text-slate-200 flex flex-col justify-between transition-transform duration-200 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-bold text-emerald-400">
-              PO-Pulse Ward / RAC Command
-            </h1>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-              {session.role} • {session.wardCode}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400">
-            SPO & RATECH Decision Support • Track 2C Logistics & Track 2D Anomaly Oversight
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setScopeAllWards(!scopeAllWards)}
-            className="text-xs font-semibold px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200"
-          >
-            Scope: {scopeAllWards ? 'All Wards (LGA View)' : `My Ward (${session.wardCode})`}
-          </button>
-          <Link
-            href="/field"
-            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-700"
-          >
-            <Smartphone className="w-4 h-4 text-emerald-400" />
-            Field PWA
-          </Link>
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-1 bg-slate-950 hover:bg-slate-800 text-xs text-slate-400 px-3 py-2 rounded-lg border border-slate-800"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Switch Ward
-          </button>
-        </div>
-      </header>
-
-      <div className="max-w-6xl mx-auto px-6 pt-6 space-y-6">
-        {/* KPI Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-            <div className="text-xs text-slate-400">Verified 2G SMS Field Alerts</div>
-            <div className="text-2xl font-bold text-white mt-1">{alerts.length}</div>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-            <div className="text-xs text-slate-400">High Delay-Risk Units (Track 2C)</div>
-            <div className="text-2xl font-bold text-amber-400 mt-1">{highRiskCount}</div>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-            <div className="text-xs text-slate-400">Anomaly Flags / 1,000 Records (Track 2D)</div>
-            <div className="text-2xl font-bold text-emerald-400 mt-1">
-              {alertsPer1000}{' '}
-              <span className="text-xs font-normal text-slate-400">({anomalies.length} total)</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
-          <button
-            onClick={() => setActiveTab('sms')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold ${
-              activeTab === 'sms' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'
-            }`}
-          >
-            <Radio className="w-4 h-4" /> 2G SMS Triage Queue
-          </button>
-          <button
-            onClick={() => setActiveTab('logistics')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold ${
-              activeTab === 'logistics' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'
-            }`}
-          >
-            <Truck className="w-4 h-4" /> Track 2C: Logistics Risk
-          </button>
-          <button
-            onClick={() => setActiveTab('anomalies')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold ${
-              activeTab === 'anomalies' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" /> Track 2D: Anomaly Explainer
-          </button>
-        </div>
-
-        {/* TAB 1: 2G SMS Gateway Simulator */}
-        {activeTab === 'sms' && (
-          <section className="space-y-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-              <div className="text-sm font-semibold text-white">
-                Ingest & Verify 160-Character 2G SMS Packet
+          <div className="h-16 px-5 border-b border-slate-800 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[#14532D] text-white flex items-center justify-center font-bold text-xs shadow">
+                PU
               </div>
-              <p className="text-xs text-slate-400">
-                Paste any HMAC-signed SMS string generated by `/field`. PO-Pulse verifies the cryptographic tag and enriches it with the INEC issue explanation, Polling Unit voter impact, and benign checks.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  type="text"
-                  value={smsInput}
-                  onChange={(e) => setSmsInput(e.target.value)}
-                  placeholder="POP|SIM-00002|RATECH|C|BVAS_HANG_LAG|..."
-                  className="flex-1 min-w-[260px] bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-emerald-300"
-                />
-                <button
-                  onClick={handleIngestSms}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-lg"
-                >
-                  Verify & Decode SMS
-                </button>
-              </div>
-              {smsError && <p className="text-xs text-rose-400">{smsError}</p>}
+              <span className="font-bold tracking-wide text-sm text-white">PU-PULSE</span>
             </div>
+            <button onClick={() => setMobileMenuOpen(false)} className="lg:hidden text-slate-400">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
 
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>
-                Showing <strong className="text-white">{visibleAlerts.length}</strong> of {alerts.length} alerts ({showAllRoles ? 'All Roles' : `${session.role} Queue Only`})
-              </span>
-              <button
-                onClick={() => setShowAllRoles(!showAllRoles)}
-                className="text-emerald-400 hover:underline font-semibold"
-              >
-                {showAllRoles ? `Filter to ${session.role} Only` : 'Show Both RATECH & SPO'}
-              </button>
+          <div className="p-4 space-y-2">
+            <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+              {session.role} Operations
             </div>
-
-            {visibleAlerts.length === 0 ? (
-              <div className="text-xs text-slate-500 bg-slate-900/50 border border-slate-800 rounded-xl p-6 text-center">
-                No incoming 2G SMS alerts for {session.role} yet. Generate one in `/field`, click Copy SMS, and paste it above.
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {visibleAlerts.map((a, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-slate-900 border border-emerald-500/30 rounded-xl p-5 space-y-3"
+            <nav className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setActiveTab(item.id as any);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition ${
+                      active
+                        ? 'bg-[#14532D] text-white shadow-sm'
+                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                    }`}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                            {a.channel}
-                          </span>
-                          <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">
-                            {a.severity}
-                          </span>
-                          <span className="text-sm font-mono font-bold text-white">{a.pu_id}</span>
-                          <span className="text-xs text-slate-400 font-mono">{a.issue_code}</span>
-                        </div>
-                        <h3 className="text-sm font-bold text-white pt-1">{a.issue_title}</h3>
-                        <p className="text-xs text-slate-300">{a.explanation}</p>
-                      </div>
-
-                      <button
-                        onClick={() => markDispatched(idx)}
-                        disabled={a.status === 'DISPATCHED'}
-                        className="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-emerald-400 shrink-0"
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="w-4 h-4" /> {item.label}
+                    </span>
+                    {item.badge !== null && (
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                          active ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-300'
+                        }`}
                       >
-                        <CheckCircle2 className="w-4 h-4" />
-                        {a.status === 'DISPATCHED' ? 'ACK Sent to Field' : 'Dispatch & Send ACK SMS'}
-                      </button>
-                    </div>
-
-                    {/* Enriched PU Context */}
-                    {a.pu_context && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-slate-950 p-3 rounded-lg border border-slate-800">
-                        <div className="flex items-center gap-1.5 text-slate-300">
-                          <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>
-                            {a.pu_context.ward} ({a.pu_context.settlement}, {a.pu_context.distance_to_lga_hq_km} km)
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-slate-300">
-                          <Users className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>
-                            <strong>{a.pu_context.registered_voters}</strong> Registered Voters
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-amber-300">
-                          <WifiOff className="w-3.5 h-3.5" />
-                          <span>Network: {a.pu_context.network_coverage.toUpperCase()}</span>
-                        </div>
-                      </div>
+                        {item.badge}
+                      </span>
                     )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </div>
 
-                    {/* Benign Explanations */}
-                    <div className="bg-slate-950/70 border border-slate-800 rounded-lg p-3 text-xs">
-                      <div className="font-semibold text-emerald-400 mb-1">
-                        Possible Benign Causes to Verify (Human Review Required):
-                      </div>
-                      <ul className="list-disc list-inside text-slate-400 space-y-0.5">
-                        {a.benign_explanations.map((b, i) => (
-                          <li key={i}>{b}</li>
-                        ))}
-                      </ul>
-                    </div>
+        <div className="p-4 border-t border-slate-800">
+          <button
+            onClick={handleSignOut}
+            className="w-full flex items-center justify-center gap-2 bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-900/60 text-xs font-semibold py-2.5 rounded-lg transition"
+          >
+            <LogOut className="w-4 h-4" /> Sign Out
+          </button>
+        </div>
+      </aside>
 
-                    <div className="text-xs text-slate-400 font-mono">
-                      1-Tap Return 2G SMS: <span className="text-emerald-300">{a.ack_sms}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {(activeTab === 'logistics' || activeTab === 'anomalies') && (
-          <input
-            type="text"
-            value={puFilter}
-            onChange={(e) => setPuFilter(e.target.value)}
-            placeholder="Filter by PU ID (e.g. SIM-00002), Ward, LGA, or anomaly type..."
-            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-          />
-        )}
-
-        {/* TAB 2: Track 2C Logistics Delay Predictor */}
-        {activeTab === 'logistics' && (
-          <section className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
-                  <tr>
-                    <th className="p-3">PU ID & Ward</th>
-                    <th className="p-3">Voters</th>
-                    <th className="p-3">Route / Vehicle</th>
-                    <th className="p-3">Risk & Conf</th>
-                    <th className="p-3">Plain-Language Explanation</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {filteredLogistics.slice(0, 25).map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-800/40">
-                      <td className="p-3">
-                        <div className="font-mono font-bold text-white">{item.pu_id}</div>
-                        <div className="text-slate-400">{item.ward}</div>
-                      </td>
-                      <td className="p-3 font-semibold">{item.registered_voters}</td>
-                      <td className="p-3">
-                        {item.distance_km} km • {item.vehicle} ({item.settlement})
-                      </td>
-                      <td className="p-3">
-                        <span
-                          className={`px-2 py-0.5 rounded font-semibold ${
-                            item.label === 'high_delay_risk'
-                              ? 'bg-rose-500/20 text-rose-300'
-                              : 'bg-amber-500/20 text-amber-300'
-                          }`}
-                        >
-                          {(item.confidence * 100).toFixed(0)}%
-                        </span>
-                      </td>
-                      <td className="p-3 text-slate-300">{item.explanation}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      {/* MAIN SHELL (HEADER LOCKED, ONLY MAIN CONTENT SCROLLS) */}
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+        <header className="h-16 shrink-0 bg-white border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between gap-4 z-20">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-1.5 rounded-md text-slate-600 hover:bg-slate-100"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div>
+              <h1 className="text-sm font-bold text-[#111827]">
+                {session.role === 'RATECH'
+                  ? 'RATECH Technical Support Desk'
+                  : 'SPO Ward Supervision Desk'}
+              </h1>
+              <p className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">
+                Ward: {session.ward} • SMS Gateway Connected
+              </p>
             </div>
-          </section>
-        )}
+          </div>
 
-        {/* TAB 3: Track 2D Anomaly Explainer */}
-        {activeTab === 'anomalies' && (
-          <section className="space-y-3">
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-xs text-amber-200 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              Responsible AI Guardrail: Every flag below requires human review (`human_review_required: true`). Benign explanations are always shown; this tool never accuses fraud or declares results.
-            </div>
-            {filteredAnomalies.slice(0, 25).map((a) => (
-              <div
-                key={a.id}
-                className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2"
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={loadData}
+              title="Refresh alerts"
+              className="p-2 rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              onClick={() => setShowDemoSms((v) => !v)}
+              className="flex items-center gap-1.5 bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
+            >
+              <Radio className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Simulate SMS (Demo)</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-y-auto px-4 lg:px-8 pb-6">
+          <div className="max-w-7xl w-full mx-auto space-y-4">
+            {/* DEMO SMS SIMULATOR DRAWER */}
+            {showDemoSms && (
+              <form
+                onSubmit={handleDemoSmsSubmit}
+                className="bg-white border border-[#14532D] rounded-xl p-4 space-y-3 shadow-sm"
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-white text-sm">{a.pu_id}</span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">
-                      {a.label}
-                    </span>
+                  <div className="text-xs font-bold text-[#14532D]">
+                    Demo Simulator: Paste an SMS from the Field App (in live deployment, SMS arrives automatically)
                   </div>
-                  <span className="text-xs text-slate-400">
-                    Confidence: {(a.confidence * 100).toFixed(0)}% • Human Review Required
-                  </span>
+                  <button type="button" onClick={() => setShowDemoSms(false)}>
+                    <X className="w-4 h-4 text-slate-400" />
+                  </button>
                 </div>
-                <p className="text-xs text-slate-200">{a.explanation}</p>
-                <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs">
-                  <div className="font-semibold text-emerald-400 mb-1">
-                    Possible Benign Explanations to Check First:
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={smsInput}
+                    onChange={(e) => setSmsInput(e.target.value)}
+                    placeholder="Paste SMS copied from Field App..."
+                    className="flex-1 bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingSms}
+                    className="bg-[#14532D] text-white text-xs font-semibold px-4 py-2 rounded-lg"
+                  >
+                    {savingSms ? 'Verifying...' : 'Deliver'}
+                  </button>
+                </div>
+                {smsError && (
+                  <div className="text-xs text-[#B91C1C] flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5" /> {smsError}
                   </div>
-                  <ul className="list-disc list-inside text-slate-400 space-y-0.5">
-                    {a.benign_explanations.map((b, i) => (
-                      <li key={i}>{b}</li>
+                )}
+              </form>
+            )}
+
+            {/* TAB 1: ALERTS */}
+            {activeTab === 'alerts' && (
+              <>
+                <section className="sticky top-0 z-10 bg-[#F4F6F8] pt-4 pb-2 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-[#14532D] px-4 py-3 shadow-sm">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      {session.role === 'SPO' ? 'All Ward Alerts' : 'RATECH Alerts'}
+                    </div>
+                    <div className="text-xl font-bold text-[#111827] mt-1">
+                      {visibleAlerts.length}
+                    </div>
+                  </div>
+                  <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-amber-500 px-4 py-3 shadow-sm">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Pending Response
+                    </div>
+                    <div className="text-xl font-bold text-amber-600 mt-1">{pendingCount}</div>
+                  </div>
+                  <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-emerald-500 px-4 py-3 shadow-sm">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Resolved ({responseRate}%)
+                    </div>
+                    <div className="text-xl font-bold text-emerald-700 mt-1">{handledCount}</div>
+                  </div>
+                </section>
+
+                <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                    <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-sm font-bold text-[#111827]">
+                        {session.role === 'SPO'
+                          ? 'Ward Field Alerts (SPO Oversight)'
+                          : 'Incoming RATECH Alerts'}
+                      </h2>
+                      {session.role === 'SPO' && (
+                        <div className="flex gap-1 bg-[#F4F6F8] p-0.5 rounded-lg border border-slate-200 text-[11px]">
+                          {(['ALL', 'SPO', 'RATECH'] as const).map((f) => (
+                            <button
+                              key={f}
+                              onClick={() => setSpoFilter(f)}
+                              className={`px-2.5 py-1 rounded-md font-semibold ${
+                                spoFilter === f ? 'bg-[#14532D] text-white' : 'text-slate-600'
+                              }`}
+                            >
+                              {f === 'ALL' ? 'All Ward' : f}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="text-[11px] text-slate-500 border-b border-slate-200 bg-[#F8FAFC]">
+                          <tr>
+                            <th className="py-2.5 px-4 font-medium">Time</th>
+                            <th className="py-2.5 px-3 font-medium">Unit</th>
+                            <th className="py-2.5 px-3 font-medium">Reported Problem</th>
+                            <th className="py-2.5 px-3 font-medium">Desk</th>
+                            <th className="py-2.5 px-4 font-medium">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {visibleAlerts.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-10 text-center text-slate-400">
+                                No alerts right now.
+                              </td>
+                            </tr>
+                          ) : (
+                            visibleAlerts.map((a) => {
+                              const isSelected = selectedAlert?.id === a.id;
+                              return (
+                                <tr
+                                  key={a.id}
+                                  onClick={() => setSelectedId(a.id)}
+                                  className={`cursor-pointer ${
+                                    isSelected ? 'bg-[#E9EFEA]' : 'hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <td className="py-3 px-4 font-mono text-slate-600">
+                                    {formatTime(a.timestamp_utc)}
+                                  </td>
+                                  <td className="py-3 px-3 font-mono font-semibold text-[#111827]">
+                                    {a.pu_id}
+                                  </td>
+                                  <td className="py-3 px-3 text-[#111827] max-w-[200px] truncate">
+                                    {a.issue_title || a.issue_code}
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    <span className="px-2 py-0.5 border border-slate-300 rounded text-[10px] font-bold">
+                                      {a.channel}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-4 font-semibold">
+                                    {a.status === 'DISPATCHED' ? (
+                                      <span className="text-emerald-700">
+                                        Resolved {formatTime(a.claimed_at)}
+                                      </span>
+                                    ) : (
+                                      <span className="text-amber-600">Pending</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* RIGHT DETAIL & 2-WAY RESOLUTION PANEL */}
+                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                    {selectedAlert ? (
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                          <span className="font-mono font-bold text-sm">{selectedAlert.pu_id}</span>
+                          <span className="text-xs text-slate-400">
+                            Received {formatTime(selectedAlert.timestamp_utc)}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2 text-xs">
+                          <div className="font-bold text-[#111827] text-sm">
+                            {selectedAlert.issue_title || selectedAlert.issue_code}
+                          </div>
+                          <div className="bg-[#F4F6F8] border border-slate-200 rounded-lg p-3 text-slate-700 leading-relaxed">
+                            {selectedAlert.explanation}
+                          </div>
+                          <div className="text-slate-500">
+                            {selectedAlert.pu_context?.registered_voters?.toLocaleString() || '—'}{' '}
+                            voters • {selectedAlert.pu_context?.network_coverage || 'no'} network •{' '}
+                            {selectedAlert.pu_context?.distance_to_lga_hq_km ?? '—'} km to LGA
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#14532D]">
+                          <ShieldCheck className="w-4 h-4" /> Verified Official Polling Unit SMS
+                        </div>
+
+                        {selectedAlert.status === 'DISPATCHED' ? (
+                          <div className="bg-[#E9EFEA] border border-[#14532D] rounded-lg p-3 text-xs text-[#14532D] space-y-1">
+                            <div className="font-bold flex items-center gap-1.5">
+                              <CheckCircle2 className="w-4 h-4" /> Resolved at{' '}
+                              {formatTime(selectedAlert.claimed_at)}
+                            </div>
+                            <div>{selectedAlert.claimed_by}</div>
+                          </div>
+                        ) : (
+                          <div className="space-y-3 border-t border-slate-100 pt-3">
+                            <div className="text-xs font-bold text-[#111827]">
+                              Option 1: Reply by SMS (Remote Fix)
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {QUICK_SMS_REPLIES.map((q) => (
+                                <button
+                                  key={q}
+                                  type="button"
+                                  onClick={() => setReplyText(q)}
+                                  className="text-[11px] bg-[#F4F6F8] hover:bg-[#E9EFEA] border border-slate-200 rounded-md px-2.5 py-1 text-left text-slate-700"
+                                >
+                                  {q}
+                                </button>
+                              ))}
+                            </div>
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                value={replyText}
+                                onChange={(e) => setReplyText(e.target.value)}
+                                placeholder="Type short SMS reply to PO..."
+                                className="flex-1 bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-2 text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleResolve(selectedAlert.id, 'SMS_REPLY')}
+                                disabled={handlingId === selectedAlert.id}
+                                className="flex items-center gap-1 bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
+                              >
+                                <Send className="w-3.5 h-3.5" /> Send
+                              </button>
+                            </div>
+
+                            <div className="border-t border-slate-100 pt-3">
+                              <button
+                                type="button"
+                                onClick={() => handleResolve(selectedAlert.id, 'SITE_VISIT')}
+                                disabled={handlingId === selectedAlert.id}
+                                className="w-full flex items-center justify-center gap-1.5 bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold py-2.5 rounded-lg"
+                              >
+                                <MapPin className="w-3.5 h-3.5" />
+                                Option 2: Mark Resolved (Site Visit Completed)
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-slate-400 text-center py-12">
+                        Select an alert to read the PO's message and respond.
+                      </div>
+                    )}
+                  </div>
+                </section>
+              </>
+            )}
+
+            {/* TAB 2: RATECH ISSUES PU ACCESS CODES */}
+            {activeTab === 'codes' && session.role === 'RATECH' && (
+              <section className="bg-white border border-slate-200 rounded-xl p-6 max-w-xl shadow-sm space-y-4">
+                <div>
+                  <h2 className="text-sm font-bold text-[#111827]">
+                    Issue Polling Unit Access Code ({session.ward})
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Only Polling Units assigned to your Ward ({wardPus.length} units) are shown below.
+                  </p>
+                </div>
+                <form onSubmit={handleIssuePuCode} className="space-y-3">
+                  <select
+                    value={selectedPuForCode}
+                    onChange={(e) => setSelectedPuForCode(e.target.value)}
+                    className="w-full bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-2.5 text-xs"
+                  >
+                    <option value="">Select Polling Unit in {session.ward}...</option>
+                    {wardPus.map((u) => (
+                      <option key={u.pu_id} value={u.pu_id}>
+                        {u.pu_id} — {u.ward} ({u.registered_voters} voters)
+                      </option>
                     ))}
-                  </ul>
+                  </select>
+                  <button
+                    type="submit"
+                    className="bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold px-4 py-2.5 rounded-lg"
+                  >
+                    Generate PU Access Code
+                  </button>
+                </form>
+                {issuedCodeMsg && (
+                  <div className="bg-[#E9EFEA] border border-[#14532D] text-[#14532D] text-xs font-bold p-3 rounded-lg font-mono">
+                    {issuedCodeMsg}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* TAB 3: PRIORITY UNITS */}
+            {activeTab === 'priority' && (
+              <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+                <div>
+                  <h2 className="text-sm font-bold text-[#111827]">
+                    Hard-to-Reach Polling Units (Deployment Priority)
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Units with poor network, long distance, or no grid power—prioritize backup batteries and early check-ins here.
+                  </p>
                 </div>
-              </div>
-            ))}
-          </section>
-        )}
+                <div className="divide-y divide-slate-100">
+                  {priorityUnits.map((u) => (
+                    <div
+                      key={u.pu_id}
+                      className="py-3 flex items-center justify-between gap-4 text-xs"
+                    >
+                      <div>
+                        <span className="font-mono font-bold text-[#111827]">{u.pu_id}</span>{' '}
+                        <span className="text-slate-500">
+                          ({u.state} • {u.ward} • {u.distance_to_lga_hq_km} km)
+                        </span>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {u.top_drivers.join(' • ')}
+                        </div>
+                      </div>
+                      <span className="font-mono font-bold text-rose-600 shrink-0">
+                        {Math.round(u.risk_probability * 100)}% delay risk
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* TAB 4: INEC MANUAL */}
+            {activeTab === 'manual' && (
+              <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-[#111827]">
+                    Official INEC Guidelines & Reference Manual
+                  </h2>
+                  <input
+                    type="text"
+                    value={manualSearch}
+                    onChange={(e) => setManualSearch(e.target.value)}
+                    placeholder="Search guidelines..."
+                    className="bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-64"
+                  />
+                </div>
+                <div className="space-y-2">
+                  {filteredManual.slice(0, 30).map((item) => (
+                    <details
+                      key={item.id}
+                      className="bg-[#F4F6F8] border border-slate-200 rounded-lg p-3 text-xs"
+                    >
+                      <summary className="font-semibold text-[#111827] cursor-pointer">
+                        {item.title}{' '}
+                        <span className="text-[#14532D] font-normal">({item.category})</span>
+                      </summary>
+                      <ul className="list-disc list-inside text-slate-600 mt-2 space-y-1">
+                        {item.self_fix_steps.map((s, i) => (
+                          <li key={i}>{s}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        </main>
       </div>
-    </main>
+    </div>
   );
 }

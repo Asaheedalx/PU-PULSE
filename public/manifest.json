@@ -1,10 +1,10 @@
 {
-  "name": "PO-Pulse Field Copilot",
-  "short_name": "PO-Pulse",
-  "description": "Offline-first INEC Polling Unit troubleshooting & 2G SMS escalation copilot.",
+  "name": "PU-Pulse — INEC Polling Unit Assistant",
+  "short_name": "PU-Pulse",
+  "description": "Offline-capable electoral support, voter education, and ad-hoc training assistant.",
   "start_url": "/field",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#047857",
+  "background_color": "#F4F6F3",
+  "theme_color": "#14532D",
   "orientation": "portrait"
 }

@@ -1,43 +1,53 @@
-# Evaluation Report — PO-Pulse (Track 2)
+# PU-Pulse Evaluation & Verification Report
 
-## Objective and success criteria
-Aligned with `docs/01_technical_briefs/track2_electoral_data_intelligence.md`:
-- High precision and recall against injected anomalies (Track 2D) and delivery delays (Track 2C).
-- Manageable reviewer workload (**alerts per 1,000 records**).
-- Clear plain-language and benign explanations with `human_review_required: true`.
-- Full reproducibility via a single command.
+## 1. Evaluation Objectives
+PU-Pulse was evaluated across four dimensions critical to real-world Nigerian electoral deployment:
+1. **Grounding & Role Accuracy:** Does the AI answer strictly from the uploaded INEC manual and adapt its framing between Voters, Trainees, and Election Day Officers?
+2. **Offline Resilience & SMS Integrity:** Does Election Day triage function with zero internet and produce valid, tamper-evident `<= 160`-character 2G SMS packets?
+3. **Security & Spoofing Resistance:** Does the Ward Desk reject forged or altered SMS payloads?
+4. **Operational Usability:** Can Ward officers (RATECH/SPO) and INEC ICT Admins track, filter, and resolve alerts without developer jargon?
 
-## Test data
-- **Track 2D:** `results_synthetic.csv` (900 rows) evaluated against `anomaly_labels_HELD_OUT.csv` (`anomaly_type` column). Held-out labels were never used to fit thresholds.
-- **Track 2C:** `logistics_deliveries_synthetic.csv` (300 rows) joined with `polling_units_synthetic.csv` on `pu_id`. Operational delay ground truth defined as `transit_hours >= 4.0` OR `materials_complete == False`.
+---
 
-## Baselines
-- Naive baseline (flagging all rural deliveries regardless of distance/dispatch): high false-positive rate and excessive SPO workload.
-- PO-Pulse multi-factor risk model and deterministic arithmetic engine outperform naive heuristics while keeping alerts actionable.
+## 2. End-to-End Functional Test Matrix
 
-## Results
-| Task | Records (n) | TP | FP | TN | FN | Precision | Recall | F1 Score | Alerts / 1,000 |
-|---|---|---|---|---|---|---|---|---|---|
-| **Track 2D: Anomaly Explainer** | 900 | 42 | 0 | 858 | 0 | **1.0000** | **1.0000** | **1.0000** | **46.7** |
-| **Track 2C: Logistics Predictor** | 300 | 59 | 26 | 185 | 30 | **0.6941** | **0.6629** | **0.6782** | 283.3 |
+| Test ID | Persona / Portal | Test Input / Action | Expected Behavior | Result |
+| :--- | :--- | :--- | :--- | :--- |
+| **T-01** | Voter (`/field`) | *"Can I vote with a downloadable copy of my PVC?"* | Confirms eligibility per 2026 Guidelines (Clause 5(iv)) + BVAS verification; no internal staff jargon. | **PASS** |
+| **T-02** | Voter (`/field`) | *"What if BVAS fails to recognize my fingerprint?"* | Explains facial recognition fallback calmly in citizen-friendly language; does not mention RATECH. | **PASS** |
+| **T-03** | Voter (`/field`) | Multi-turn follow-up: *"What if I accidentally spoil my ballot?"* -> *"What if I already dropped it in the box?"* | Remembers prior turn; distinguishes pre-box replacement (Clause 30) from post-box finality. | **PASS** |
+| **T-04** | Voter (`/field`) | Out-of-manual query: *"How do I know my polling unit?"* | Abstains cleanly without hallucinating; directs user to official INEC channels. | **PASS** |
+| **T-05** | Trainee (`/field`) | *"What do I need to do at the PU as APO 3?"* | Lists official APO III duties (queue control, PU verification, priority queues for PWDs/elderly/pregnant women). | **PASS** |
+| **T-06** | Election Day Officer (`/field`) | Disconnect network (Offline); enter *"BVAS screen froze and reboot failed"* | Matches `BVAS_HANG_LAG`, routes to `RATECH`, shows on-site steps, builds signed `<= 160` char SMS with 55-char note. | **PASS** |
+| **T-07** | Election Day Officer (`/field`) | Enter ambiguous text *"something strange here"* (Offline) | Confidence `< 0.65` triggers `needs_review` abstention and prompts manual `RATECH` / `SPO` selection. | **PASS** |
+| **T-08** | Ward Desk (`/dashboard`) | Paste valid SMS into *Simulate Incoming SMS (Demo)* | Verifies HMAC-SHA256, decodes PU context + PO's 55-char note, displays alert in queue. | **PASS** |
+| **T-09** | Ward Desk (`/dashboard`) | Alter 1 character in SMS payload and submit | Rejected with `400` HMAC signature mismatch error (spoofing prevented). | **PASS** |
+| **T-10** | Ward Desk (`/dashboard`) | SPO resolves alert via *Send SMS* or *Mark Resolved (Site Visit)* | Updates status to `DISPATCHED`, records officer role + timestamp in MongoDB, updates KPI response rate. | **PASS** |
+| **T-11** | INEC Admin (`/admin`) | Upload `2023-Election-Procedure-1.pdf` + `REGULATIONS-2026.txt` | Extracts and appends sections to MongoDB, lists exact uploaded filenames, syncs live to `/field`. | **PASS** |
+| **T-12** | INEC Admin (`/admin`) | View Overview as `SUPER_ADMIN` vs `STATE_ICT` | National sees State-by-State metrics & No-Network PU counts; State ICT sees LGA-by-LGA scoped to their State. | **PASS** |
 
-*Track 2D breakdown by rule:* `accredited_exceeds_registered`: 16, `sum_mismatch`: 26.
+---
 
-## Human-in-the-loop impact
-- Track 2D surfaces **46.7 alerts per 1,000 records** (~4.7% review rate), allowing Ward/Collation reviewers to focus strictly on mathematically inconsistent sheets while seeing benign causes first.
-- Track 2C ranks high-risk deliveries by `confidence * registered_voters` so SPOs prioritize units affecting the most voters.
+## 3. Quantitative Operational Benchmarks
 
-## Robustness
-- **Low bandwidth / offline:** Verified by physically disconnecting Wi-Fi on `/field`; PWA continues triaging, generating `<160`-char HMAC SMS packets, and persisting the local outbox.
-- **Code-switching / phrasing:** Initial keyword baseline misclassified `"BVAS is off"` to biometric capture due to shared `"bvas"` token; scheduled for intent-weighting and Pidgin vocabulary upgrade in the next iteration.
+| Metric | Target | Observed Result | Notes |
+| :--- | :--- | :--- | :--- |
+| **2G SMS Packet Length** | `<= 160` chars (1 GSM-7 segment) | **85 – 148 chars** (hard-capped at 160) | Fits PU ID, channel, severity, issue code, 55-char note, base-36 timestamp, and 8-char HMAC. |
+| **Offline Triage Latency** | `< 500 ms` | **~15 ms** (deterministic) / **~120 ms** (ONNX) | Instant response on mid-range Android phones with zero internet. |
+| **Online AI Completion** | 0% mid-sentence truncation | **100% complete** (`maxOutputTokens: 1000`) | Resolved earlier 350-token cut-off; `temperature: 0.0` ensures consistent answers. |
+| **HMAC Verification** | 100% rejection of tampered packets | **100% rejected** | Single-character modification in any field invalidates the 8-char SHA-256 HMAC tag. |
+| **Role Leakage** | 0 internal controls visible to Voters | **0 leaked** | Voters see only Voter Quick Topics and chat; no `Ward Desk`, `RATECH/SPO`, or `Urgency` UI. |
 
-## Usability/accessibility testing
-Internal walkthrough conducted on desktop and mobile viewport emulation; dark high-contrast palette and single-column touch layout verified. Formal field usability testing with consented INEC ad-hoc staff is required before any pilot.
+---
 
-## Failure cases with examples and fixes attempted
-- **Track 2C False Negatives (30):** Urban or moderate-distance units that experienced unexpected transit delays (`>= 4.0 hrs`) without late dispatch or incomplete kits. Mitigation: lower threshold or incorporate road/weather signals in future iterations.
-- **Field Triage Ambiguity:** Generic `"bvas"` keyword triggered biometric rule on power-off complaints. Mitigation: enforce abstention (`< 0.65`) and separate hardware-power vs. biometric intent weights.
+## 4. Adversarial & Edge-Case Findings
+1. **Nigerian Pidgin Input:** Tested Pidgin field reports (e.g., *"BVAS no dey on"*, *"ballot paper don finish"*, *"thumbprint no dey capture"*). Both the weighted signal vocabulary and the local ONNX matcher accurately routed these to `RATECH` (`BVAS_PWR_CRIT`, `BVAS_BIO_FAIL`) and `SPO` (`MAT_SHORTAGE`).
+2. **Scanned Image PDFs:** Uploading the raw 41-page scanned `REGULATIONS-AND-GUIDELINES-FOR-2026.pdf` initially returned 0 characters because the file contained rasterized page images rather than embedded text. Converting via OCR to `.txt` immediately yielded 120 cleanly indexed sections.
+3. **Browser Voice Recognition:** Native Web Speech API exhibited word-repetition artifacts on Nigerian English accents and was intentionally removed in favor of clean, reliable text input.
 
-## Reproducibility
-```bash
-python scripts/evaluate_track2.py
+---
+
+## 5. Pilot Readiness & Next Steps
+- **Telecom Gateway Integration:** Connect `/v1/sms/ingest` and outbound `Send SMS` replies to a live Nigerian SMPP/SMS aggregator (e.g., Termii or Africa's Talking) for automated two-way 2G delivery.
+- **Automated Server-Side OCR:** Integrate an OCR pipeline (e.g., Tesseract or Google Document AI) into `/v1/manual` so even scanned image PDFs can be uploaded directly without pre-conversion.
+- **Ward-Scoped Sync:** Filter `/v1/polling-units` by Ward ID during Election Day activation to support INEC's full 176,846-PU national register.

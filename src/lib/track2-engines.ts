@@ -12,12 +12,24 @@ const HMAC_SECRET = process.env.POPULSE_SMS_SECRET || 'demo-synthetic-key-not-fo
 /* ---------- 1. 2G SMS HMAC Verifier & Decoder ---------- */
 export function verifyAndDecodeSms(rawSms: string) {
   const parts = rawSms.trim().split('|');
-  if (parts.length !== 7 || parts[0] !== 'POP') {
-    return { valid: false, error: 'Malformed PO-Pulse SMS packet. Expected 7 pipe-delimited fields.' };
+  if ((parts.length !== 7 && parts.length !== 8) || parts[0] !== 'POP') {
+    return { valid: false, error: 'Malformed PU-PULSE SMS packet. Expected 7 or 8 pipe-delimited fields.' };
   }
 
-  const [prefix, pu_id, channel, sevCode, issue_code, ts36, sig] = parts;
-  const body = `${prefix}|${pu_id}|${channel}|${sevCode}|${issue_code}|${ts36}`;
+  const hasNote = parts.length === 8;
+  const prefix = parts[0];
+  const pu_id = parts[1];
+  const channel = parts[2];
+  const sevCode = parts[3];
+  const issue_code = parts[4];
+  const officer_note = hasNote ? parts[5] : '';
+  const ts36 = hasNote ? parts[6] : parts[5];
+  const sig = hasNote ? parts[7] : parts[6];
+
+  const body = hasNote
+    ? `${prefix}|${pu_id}|${channel}|${sevCode}|${issue_code}|${officer_note}|${ts36}`
+    : `${prefix}|${pu_id}|${channel}|${sevCode}|${issue_code}|${ts36}`;
+
   const expectedSig = crypto
     .createHmac('sha256', HMAC_SECRET)
     .update(body)
@@ -39,14 +51,15 @@ export function verifyAndDecodeSms(rawSms: string) {
   const issue_title =
     guide?.title ||
     (issue_code === 'MANUAL_TECH'
-      ? 'Manual Technical Escalation (RATECH)'
+      ? 'BVAS / Technical Support Request'
       : issue_code === 'MANUAL_OPS'
-      ? 'Manual Operational Escalation (SPO)'
-      : `Field Escalation (${issue_code})`);
+      ? 'Polling Unit Support Request'
+      : `Field Alert (${issue_code})`);
 
+  const notePrefix = officer_note ? `PO Message: "${officer_note}" — ` : '';
   const explanation = guide
-    ? `Verified 2G SMS from ${pu_id}${pu ? ` (${pu.ward}, ${pu.registered_voters} registered voters, ${pu.network_coverage} network)` : ''}. Issue classified under "${guide.title}" and routed to ${channel}.`
-    : `Verified 2G SMS from ${pu_id}. Officer manually routed this incident to ${channel} for immediate human review.`;
+    ? `${notePrefix}Verified SMS from ${pu_id}${pu ? ` (${pu.ward}, ${pu.registered_voters} voters, ${pu.network_coverage} network)` : ''}. Matched "${guide.title}".`
+    : `${notePrefix}Verified SMS from ${pu_id} routed to ${channel}.`;
 
   return {
     valid,
@@ -58,6 +71,7 @@ export function verifyAndDecodeSms(rawSms: string) {
       severity: severityMap[sevCode] || 'MEDIUM',
       issue_code,
       issue_title,
+      officer_note,
       explanation,
       benign_explanations: guide?.benign_explanations || [
         'Field officer escalated manually; confirm exact on-site condition via return SMS.',
