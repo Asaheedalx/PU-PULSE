@@ -36,10 +36,17 @@
 # 1. Install dependencies
 npm install
 
-# 2. Configure environment variables in .env.local
-MONGODB_URI=your_mongodb_connection_string
-GEMINI_API_KEY=your_gemini_api_key
-POPULSE_SMS_SECRET=demo-synthetic-key-not-for-prod
+# 2. Copy the environment template and fill in your keys
+cp .env.example .env.local
 
 # 3. Run development server
 npm run dev
+```
+
+Open in your browser:
+- **Public / Field App (PWA):** `http://localhost:8000/field`
+- **Ward Support Desk (RATECH & SPO):** `http://localhost:8000/dashboard`
+- **PU-Pulse Operations Portal:** `http://localhost:8000/admin` (Demo: `admin@pupulse.demo` / `Admin2027!`)
+
+## Disclaimer
+PU-Pulse is an independent prototype built for the **#AI4Elections Hackathon (2026)** using synthetic operational datasets and publicly available electoral guidelines. It is not an official INEC portal and is not approved for operational electoral deployment.

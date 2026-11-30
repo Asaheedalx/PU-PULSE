@@ -1103,7 +1103,7 @@ export default function AdminPortalPage() {
                   <div className="flex items-center gap-2.5">
                     <FileText className="w-4 h-4 text-slate-400" />
                     <span className="font-semibold text-slate-700">
-                      synthetic_polling_units_900.csv (Prototype Dataset)
+                      polling_units_synthetic.csv (Prototype Dataset)
                     </span>
                   </div>
                   <span className="text-[11px] text-emerald-700 font-semibold">
