@@ -24,6 +24,7 @@
 - **Online Demo Accounts:** The optional Email/Name sign-up on the Voter and Trainee portals is used strictly for demo session persistence; evaluators and users can also use 1-click Demo Sign-In without entering any personal information.
 
 ## 4. Known Limitations
+- **In-Memory Rate Limiting:** Prototype authentication endpoints (`/v1/auth/login`, `/v1/auth/forgot-password`, `/v1/auth/reset-password`) use an in-memory window limiter (`src/lib/rate-limit.ts`); production deployment requires a distributed store (e.g., Redis/Upstash) or edge WAF rate limiting.
 - **Synthetic Benchmark Ceiling:** High Track 2D accuracy on `results_synthetic.csv` reflects clean arithmetic anomalies and will not automatically generalize to noisy handwritten forms or poor-lighting scans.
 - **Offline Conversational Depth:** Offline Election Day mode uses a browser-cached ONNX embedding model (`all-MiniLM-L6-v2`) plus deterministic rules to guarantee zero-latency reliability; it does not run free-form generative chat offline.
 - **SMS Key Management:** The prototype uses an environment HMAC secret (`POPULSE_SMS_SECRET`); production deployment requires per-device key provisioning and hardware-backed SMPP gateway integration.

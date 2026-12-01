@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureSeeded, verifyPassword } from '@/lib/db';
 import { UserModel } from '@/lib/models';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,6 +14,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: { code: 'INVALID_INPUT', message: 'Email and password are required.' } },
         { status: 400 }
+      );
+    }
+
+    const ip = getClientIp(req);
+    const ipLimit = checkRateLimit(`login:ip:${ip}`, 20, 15 * 60 * 1000);
+    const emailLimit = checkRateLimit(`login:email:${email}`, 10, 15 * 60 * 1000);
+    if (!ipLimit.allowed || !emailLimit.allowed) {
+      const retry = Math.max(ipLimit.retryAfterSec, emailLimit.retryAfterSec);
+      return NextResponse.json(
+        { error: { code: 'RATE_LIMITED', message: 'Too many sign-in attempts. Please wait and try again.' } },
+        { status: 429, headers: { 'Retry-After': String(retry) } }
       );
     }
 

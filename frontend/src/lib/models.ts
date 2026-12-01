@@ -8,8 +8,8 @@ const UserSchema = new Schema(
     password_hash: { type: String, required: true },
     role: {
       type: String,
-      enum: ['SUPER_ADMIN', 'STATE_ICT', 'LGA_ICT', 'TRAINEE'],
-      default: 'TRAINEE',
+      enum: ['SUPER_ADMIN', 'STATE_ICT', 'LGA_ICT', 'TRAINEE', 'VOTER'],
+      default: 'VOTER',
     },
     assigned_state: { type: String, default: null },
     assigned_lga: { type: String, default: null },

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureSeeded, hashPassword, logAudit } from '@/lib/db';
+import { ensureSeeded, hashPassword } from '@/lib/db';
 import { UserModel } from '@/lib/models';
 
 export async function POST(req: NextRequest) {
@@ -25,14 +25,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const requestedRole = String(body?.role || '').toUpperCase();
+    const safeRole: 'VOTER' | 'TRAINEE' = requestedRole === 'TRAINEE' ? 'TRAINEE' : 'VOTER';
+
     const user = await UserModel.create({
       email,
       username,
       password_hash: hashPassword(password),
-      role: 'TRAINEE',
+      role: safeRole,
     });
-
-    await logAudit('TRAINEE', 'USER_REGISTERED', email, `Training/Civic account created (${username})`);
 
     return NextResponse.json(
       {
