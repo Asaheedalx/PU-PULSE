@@ -65,9 +65,15 @@ export async function ensureSeeded() {
   await connectDB();
   if (seeded) return;
 
-  // 1. Seed Super Admin
-  const adminCount = await UserModel.countDocuments({ role: 'SUPER_ADMIN' });
-  if (adminCount === 0) {
+  // 1. Seed or Migrate Super Admin
+  const legacyAdmin = await UserModel.findOne({ email: 'admin@inec.gov.ng' });
+  const demoAdmin = await UserModel.findOne({ email: 'admin@pupulse.demo' });
+
+  if (legacyAdmin && !demoAdmin) {
+    legacyAdmin.email = 'admin@pupulse.demo';
+    legacyAdmin.password_hash = hashPassword('Admin2027!');
+    await legacyAdmin.save();
+  } else if (!demoAdmin) {
     await UserModel.create({
       email: 'admin@pupulse.demo',
       username: 'National ICT Super Admin',
