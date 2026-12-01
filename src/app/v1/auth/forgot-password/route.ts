@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ensureSeeded, logAudit } from '@/lib/db';
 import { UserModel } from '@/lib/models';
 import { sendPasswordResetEmail } from '@/lib/mailer';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,6 +15,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: { code: 'INVALID_INPUT', message: 'Email is required.' } },
         { status: 400 }
+      );
+    }
+
+    const ip = getClientIp(req);
+    const ipLimit = checkRateLimit(`forgot:ip:${ip}`, 5, 15 * 60 * 1000);
+    const emailLimit = checkRateLimit(`forgot:email:${email}`, 3, 15 * 60 * 1000);
+    if (!ipLimit.allowed || !emailLimit.allowed) {
+      const retry = Math.max(ipLimit.retryAfterSec, emailLimit.retryAfterSec);
+      return NextResponse.json(
+        { error: { code: 'RATE_LIMITED', message: 'Too many reset requests. Please try again later.' } },
+        { status: 429, headers: { 'Retry-After': String(retry) } }
       );
     }
 

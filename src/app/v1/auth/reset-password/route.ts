@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureSeeded, hashPassword, logAudit } from '@/lib/db';
 import { UserModel } from '@/lib/models';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`reset:ip:${ip}`, 10, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: { code: 'RATE_LIMITED', message: 'Too many attempts. Please wait and try again.' } },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } }
+      );
+    }
+
     await ensureSeeded();
     const body = await req.json();
     const token = String(body?.token || '').trim();

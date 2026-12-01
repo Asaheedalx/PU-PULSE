@@ -49,12 +49,13 @@ export default function PuPulseFieldPage() {
   const [isOnline, setIsOnline] = useState<boolean>(true);
 
   // Email Auth State (Voter & Trainee)
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
 
   // Election Day Officer State (State -> LGA -> Ward -> PU + Code)
   const [pus, setPus] = useState<PollingUnit[]>([]);
@@ -209,6 +210,34 @@ export default function PuPulseFieldPage() {
     e.preventDefault();
     if (!selectedPortal) return;
     setAuthError('');
+    setAuthNotice('');
+
+    if (authMode === 'forgot') {
+      if (!email.trim()) {
+        setAuthError('Please enter your email address.');
+        return;
+      }
+      setAuthLoading(true);
+      try {
+        const res = await fetch('/v1/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setAuthError(data?.error?.message || 'Unable to send password reset link.');
+          return;
+        }
+        setAuthNotice(data?.message || 'If that email exists, a password reset link has been sent.');
+      } catch {
+        setAuthError('Internet connection required to reset your password.');
+      } finally {
+        setAuthLoading(false);
+      }
+      return;
+    }
+
     if (!email.trim() || !password.trim()) {
       setAuthError('Please enter your email and password.');
       return;
@@ -218,7 +247,12 @@ export default function PuPulseFieldPage() {
       const endpoint = authMode === 'register' ? '/v1/auth/register' : '/v1/auth/login';
       const payload =
         authMode === 'register'
-          ? { email: email.trim(), username: username.trim() || email.split('@')[0], password }
+          ? {
+              email: email.trim(),
+              username: username.trim() || email.split('@')[0],
+              password,
+              role: selectedPortal === 'voter' ? 'VOTER' : 'TRAINEE',
+            }
           : { email: email.trim(), password };
 
       const res = await fetch(endpoint, {
@@ -443,12 +477,18 @@ export default function PuPulseFieldPage() {
 
             <div>
               <h1 className="text-xl font-bold text-[#111827]">
-                {selectedPortal === 'voter' ? 'PU-Pulse Voter Guide' : 'Ad-Hoc Staff Training'}
+                {authMode === 'forgot'
+                  ? 'Reset Your Password'
+                  : selectedPortal === 'voter'
+                  ? 'PU-Pulse Voter Guide'
+                  : 'Ad-Hoc Staff Training'}
               </h1>
               <p className="text-xs text-slate-500 mt-1">
                 {authMode === 'login'
                   ? 'Sign in with your email to continue.'
-                  : 'Create a free account with your email.'}
+                  : authMode === 'register'
+                  ? 'Create a free account with your email.'
+                  : 'Enter your email address to receive a password reset link.'}
               </p>
             </div>
 
@@ -469,14 +509,34 @@ export default function PuPulseFieldPage() {
                 placeholder="Email address"
                 className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs"
               />
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password (6+ characters)"
-                className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs"
-              />
+              {authMode !== 'forgot' && (
+                <div className="space-y-1">
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password (6+ characters)"
+                    className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs"
+                  />
+                  {authMode === 'login' && (
+                    <div className="text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('forgot');
+                          setAuthError('');
+                          setAuthNotice('');
+                        }}
+                        className="text-[11px] text-[#14532D] hover:underline font-medium"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               {authError && <p className="text-xs text-[#B91C1C] font-medium">{authError}</p>}
+              {authNotice && <p className="text-xs text-[#14532D] font-medium">{authNotice}</p>}
               <button
                 type="submit"
                 disabled={authLoading}
@@ -486,7 +546,9 @@ export default function PuPulseFieldPage() {
                   ? 'Please wait...'
                   : authMode === 'login'
                   ? 'Sign In'
-                  : 'Create Account'}
+                  : authMode === 'register'
+                  ? 'Create Account'
+                  : 'Send Reset Link'}
               </button>
             </form>
 
@@ -496,10 +558,11 @@ export default function PuPulseFieldPage() {
                 onClick={() => {
                   setAuthMode(authMode === 'login' ? 'register' : 'login');
                   setAuthError('');
+                  setAuthNotice('');
                 }}
                 className="text-slate-600 hover:text-[#111827]"
               >
-                {authMode === 'login' ? 'Need an account? Sign Up' : 'Have an account? Sign In'}
+                {authMode === 'login' ? 'Need an account? Sign Up' : 'Back to Sign In'}
               </button>
               <button
                 type="button"

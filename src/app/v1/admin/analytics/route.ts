@@ -13,9 +13,10 @@ export async function GET(req: NextRequest) {
     if (state) match.state = state;
     if (lga) match.lga = lga;
 
-    const [alerts, traineeCount] = await Promise.all([
+    const [alerts, traineeCount, voterCount] = await Promise.all([
       SmsAlertModel.find(match).lean(),
       UserModel.countDocuments({ role: 'TRAINEE' }),
+      UserModel.countDocuments({ role: 'VOTER' }),
     ]);
 
     const total_alerts = alerts.length;
@@ -58,6 +59,7 @@ export async function GET(req: NextRequest) {
           ratech_count,
           spo_count,
           trainee_signups: traineeCount,
+          voter_signups: voterCount,
         },
         by_ward: Object.values(wardMap).sort((a, b) => b.total - a.total),
       },

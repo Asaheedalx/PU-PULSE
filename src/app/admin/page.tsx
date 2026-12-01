@@ -89,6 +89,8 @@ export default function AdminPortalPage() {
   const [pus, setPus] = useState<PollingUnit[]>([]);
   const [alerts, setAlerts] = useState<FieldAlert[]>([]);
   const [manualCount, setManualCount] = useState<number>(0);
+  const [voterSignups, setVoterSignups] = useState<number>(0);
+  const [traineeSignups, setTraineeSignups] = useState<number>(0);
   const [subAdmins, setSubAdmins] = useState<AdminUser[]>([]);
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [toast, setToast] = useState('');
@@ -113,7 +115,7 @@ export default function AdminPortalPage() {
   async function refreshAll(user: AdminUser) {
     setRefreshing(true);
     try {
-      const [pRes, aRes, mRes, uRes, lRes] = await Promise.all([
+      const [pRes, aRes, mRes, uRes, lRes, anRes] = await Promise.all([
         fetch('/v1/polling-units').then((r) => r.json()).catch(() => ({ units: [] })),
         fetch('/v1/alerts').then((r) => r.json()).catch(() => ({ alerts: [] })),
         fetch('/v1/manual').then((r) => r.json()).catch(() => ({ count: 0 })),
@@ -125,6 +127,7 @@ export default function AdminPortalPage() {
           .then((r) => r.json())
           .catch(() => ({ users: [] })),
         fetch('/v1/admin/audit-logs').then((r) => r.json()).catch(() => ({ logs: [] })),
+        fetch('/v1/admin/analytics').then((r) => r.json()).catch(() => ({ summary: {} })),
       ]);
 
       if (Array.isArray(pRes.units)) setPus(pRes.units);
@@ -132,6 +135,12 @@ export default function AdminPortalPage() {
       if (typeof mRes.count === 'number') setManualCount(mRes.count);
       if (Array.isArray(uRes.users)) setSubAdmins(uRes.users);
       if (Array.isArray(lRes.logs)) setLogs(lRes.logs);
+      if (typeof anRes?.summary?.voter_signups === 'number') {
+        setVoterSignups(anRes.summary.voter_signups);
+      }
+      if (typeof anRes?.summary?.trainee_signups === 'number') {
+        setTraineeSignups(anRes.summary.trainee_signups);
+      }
     } finally {
       setRefreshing(false);
     }
@@ -342,8 +351,8 @@ export default function AdminPortalPage() {
         setAuthErr(data?.error?.message || 'Sign in failed.');
         return;
       }
-      if (data.user.role === 'TRAINEE') {
-        setAuthErr('This is a Training account. Please use the PU-Pulse Field App.');
+      if (data.user.role === 'TRAINEE' || data.user.role === 'VOTER') {
+        setAuthErr('This is a public Voter/Training account. Please sign in on the PU-Pulse Field App.');
         return;
       }
       setAdminUser(data.user);
@@ -388,7 +397,7 @@ export default function AdminPortalPage() {
             </h1>
             <p className="text-xs text-slate-500 mt-1">
               {authView === 'login'
-                ? 'Independent #AI4Elections . Sign in as National, State, or LGA Admin.'
+                ? 'Independent #AI4Elections prototype. Sign in as National, State, or LGA Admin.'
                 : 'Enter your demo email to receive a password reset link.'}
             </p>
           </div>
@@ -902,6 +911,35 @@ export default function AdminPortalPage() {
                       </div>
                       <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
                         <div className="bg-emerald-600 h-full w-full" />
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-100 pt-4 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Public Portal Reach
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          Anonymized counts • Zero PII
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="bg-[#F4F6F8] border border-slate-200 rounded-lg p-3">
+                          <div className="text-[10px] font-bold uppercase text-slate-500">
+                            Voter Guide
+                          </div>
+                          <div className="text-lg font-bold text-[#14532D] mt-0.5">
+                            {voterSignups.toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="bg-[#F4F6F8] border border-slate-200 rounded-lg p-3">
+                          <div className="text-[10px] font-bold uppercase text-slate-500">
+                            Ad-Hoc Trainees
+                          </div>
+                          <div className="text-lg font-bold text-blue-700 mt-0.5">
+                            {traineeSignups.toLocaleString()}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
