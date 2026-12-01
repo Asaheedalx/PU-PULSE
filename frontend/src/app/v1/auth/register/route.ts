@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureSeeded, hashPassword } from '@/lib/db';
 import { UserModel } from '@/lib/models';
+import { sendWelcomeEmail } from '@/lib/mailer';
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,6 +35,22 @@ export async function POST(req: NextRequest) {
       password_hash: hashPassword(password),
       role: safeRole,
     });
+
+    const appUrl = (
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+        : '') ||
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '') ||
+      req.nextUrl.origin
+    ).replace(/\/+$/, '');
+
+    const roleLabel = safeRole === 'TRAINEE' ? 'Ad-Hoc Staff Training' : 'Voter Guide';
+    try {
+      await sendWelcomeEmail(email, username, roleLabel, `${appUrl}/field`);
+    } catch (mailErr) {
+      console.error('Welcome email failed:', mailErr);
+    }
 
     return NextResponse.json(
       {
