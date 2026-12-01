@@ -36,7 +36,14 @@ export async function POST(req: NextRequest) {
       user.reset_token_expires = new Date(Date.now() + 30 * 60 * 1000);
       await user.save();
 
-      const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:8000';
+      const appUrl = (
+        process.env.NEXT_PUBLIC_APP_URL ||
+        (process.env.VERCEL_PROJECT_PRODUCTION_URL
+          ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+          : '') ||
+        (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '') ||
+        req.nextUrl.origin
+      ).replace(/\/+$/, '');
       const resetUrl = `${appUrl}/reset-password?token=${token}`;
       await sendPasswordResetEmail(email, resetUrl);
       await logAudit('AUTH', 'PASSWORD_RESET_SENT', email, 'SMTP reset link dispatched');
