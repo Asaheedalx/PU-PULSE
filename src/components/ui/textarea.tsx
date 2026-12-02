@@ -1,0 +1,12 @@
+import * as React from 'react';
+import { cn } from '@/lib/cn';
+import { textareaClassName } from './form-styles';
+
+export const Textarea = React.forwardRef<
+  HTMLTextAreaElement,
+  React.TextareaHTMLAttributes<HTMLTextAreaElement>
+>(function Textarea({ className, ...props }, ref) {
+  return <textarea ref={ref} className={cn(textareaClassName, className)} {...props} />;
+});
+
+Textarea.displayName = 'Textarea';
