@@ -299,6 +299,17 @@ export default function WardSupportDesk() {
     localStorage.removeItem(WARD_SESSION_KEY);
   }
 
+  function handleSelectAlert(id: string) {
+    setSelectedId(id);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setTimeout(() => {
+        document
+          .getElementById('ward-alert-detail')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  }
+
   /* ---------------- WARD OFFICER SIGN-IN SCREEN ---------------- */
   if (!session) {
     return (
@@ -690,24 +701,30 @@ export default function WardSupportDesk() {
             {/* TAB 1: ALERTS */}
             {activeTab === 'alerts' && (
               <>
-                <section className="grid grid-cols-1 gap-3 bg-canvas-command pb-2 pt-4 sm:grid-cols-3 sm:gap-4 lg:sticky lg:top-0 lg:z-10">
-                  <Card className="border-l-4 border-l-brand px-4 py-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                      {session.role === 'SPO' ? 'All Ward Alerts' : 'RATECH Alerts'}
+                <section className="grid grid-cols-3 gap-2 bg-canvas-command pb-2 pt-4 sm:gap-4 lg:sticky lg:top-0 lg:z-10">
+                  <Card className="border-l-4 border-l-brand px-3 py-2.5 sm:px-4 sm:py-3">
+                    <p className="truncate text-[10px] font-bold uppercase tracking-wider text-ink-muted sm:text-xs">
+                      {session.role === 'SPO' ? 'Ward Alerts' : 'RATECH Alerts'}
                     </p>
-                    <p className="mt-1 text-2xl font-bold text-ink">{visibleAlerts.length}</p>
-                  </Card>
-                  <Card className="border-l-4 border-l-warning px-4 py-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                      Pending Response
+                    <p className="mt-1 text-xl font-bold text-ink sm:text-2xl">
+                      {visibleAlerts.length}
                     </p>
-                    <p className="mt-1 text-2xl font-bold text-warning">{pendingCount}</p>
                   </Card>
-                  <Card className="border-l-4 border-l-success px-4 py-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  <Card className="border-l-4 border-l-warning px-3 py-2.5 sm:px-4 sm:py-3">
+                    <p className="truncate text-[10px] font-bold uppercase tracking-wider text-ink-muted sm:text-xs">
+                      Pending
+                    </p>
+                    <p className="mt-1 text-xl font-bold text-warning sm:text-2xl">
+                      {pendingCount}
+                    </p>
+                  </Card>
+                  <Card className="border-l-4 border-l-success px-3 py-2.5 sm:px-4 sm:py-3">
+                    <p className="truncate text-[10px] font-bold uppercase tracking-wider text-ink-muted sm:text-xs">
                       Responded ({responseRate}%)
                     </p>
-                    <p className="mt-1 text-2xl font-bold text-success">{handledCount}</p>
+                    <p className="mt-1 text-xl font-bold text-success sm:text-2xl">
+                      {handledCount}
+                    </p>
                   </Card>
                 </section>
 
@@ -758,24 +775,22 @@ export default function WardSupportDesk() {
                             <button
                               key={a.id}
                               type="button"
-                              onClick={() => setSelectedId(a.id)}
+                              onClick={() => handleSelectAlert(a.id)}
                               aria-pressed={isSelected}
                               className={cn(
                                 'w-full min-w-0 p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand',
                                 isSelected ? 'bg-brand-tint' : 'hover:bg-surface-subtle'
                               )}
                             >
-                              <div className="flex items-start justify-between gap-3">
-                                <div className="min-w-0">
-                                  <p className="break-all font-mono text-sm font-bold text-ink">
-                                    {a.pu_id}
-                                  </p>
-                                  <p className="mt-1 break-words text-sm font-semibold leading-snug text-ink">
-                                    {a.issue_title || a.issue_code}
-                                  </p>
-                                </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="font-mono text-sm font-bold text-ink">
+                                  {a.pu_id}
+                                </p>
                                 <AlertStatusBadge alert={a} />
                               </div>
+                              <p className="mt-1.5 break-words text-sm font-semibold leading-snug text-ink">
+                                {a.issue_title || a.issue_code}
+                              </p>
                               <div className="mt-3 flex flex-wrap items-center gap-2">
                                 <Badge tone="neutral">Desk: {a.channel}</Badge>
                                 {a.severity ? (
@@ -855,7 +870,10 @@ export default function WardSupportDesk() {
                   </Card>
 
                   {/* RIGHT DETAIL & 2-WAY RESOLUTION PANEL */}
-                  <Card className="min-w-0 p-card lg:col-span-5 lg:h-[calc(100vh-14.5rem)] lg:overflow-y-auto">
+                  <Card
+                    id="ward-alert-detail"
+                    className="min-w-0 scroll-mt-20 p-card lg:col-span-5 lg:h-[calc(100vh-14.5rem)] lg:overflow-y-auto"
+                  >
                     {selectedAlert ? (
                       <div className="space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">

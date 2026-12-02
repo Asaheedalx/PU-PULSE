@@ -272,9 +272,17 @@ export default function ElectionDayOfficerPage() {
       setCopiedId(id);
       setDesktopSmsNoticeId(id);
       setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2500);
-    } else {
-      setDesktopSmsNoticeId(null);
+      return;
     }
+
+    const confirmed = window.confirm(
+      'Have you tried the on-site steps first? Tap OK to open your SMS app and escalate this alert to the Ward Desk.'
+    );
+    if (!confirmed) {
+      e.preventDefault();
+      return;
+    }
+    setDesktopSmsNoticeId(null);
   }
 
   async function handleOfficerEnter(e: React.FormEvent) {
@@ -313,7 +321,12 @@ export default function ElectionDayOfficerPage() {
   }
 
   async function handleReport(manualOverride?: CommandChannel) {
-    if (!questionText.trim() || !session) return;
+    const cleaned = questionText.trim();
+    if (!session) return;
+    if (cleaned.length < 6) {
+      setAskError('Please describe the polling unit issue clearly (at least 6 characters).');
+      return;
+    }
     setIsChecking(true);
     setAiAnswer('');
     setAskError('');
@@ -362,7 +375,7 @@ export default function ElectionDayOfficerPage() {
 
       setResult(output);
 
-      if (output.channel !== 'SELF_RESOLVE') {
+      if (output.channel === 'RATECH' || output.channel === 'SPO') {
         const draft: OutboxDraft = { ...output, saved_at: new Date().toISOString() };
         const updatedOutbox = [draft, ...outbox];
         setOutbox(updatedOutbox);
@@ -544,36 +557,48 @@ export default function ElectionDayOfficerPage() {
   return (
     <main className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#F4F6F3] text-[#111827]">
       {/* TOP HEADER (LOCKED) */}
-      <header className="sticky top-0 z-20 shrink-0 border-b border-line bg-surface px-4 py-3 sm:px-6">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <PuPulseLogo className="h-8 w-8 shrink-0 shadow-sm" />
-            <div className="min-w-0">
-              <h1 className="break-words text-sm font-bold text-ink">
-                PU-Pulse Officer ({session.pu_id})
-              </h1>
-              <p className="text-xs text-ink-muted">
-                {activePu
-                  ? `${activePu.state} → ${activePu.lga} → ${activePu.ward}`
-                  : 'Offline Polling Unit Companion'}
-              </p>
+      <header className="sticky top-0 z-20 shrink-0 border-b border-line bg-surface px-3 py-2.5 sm:px-6 sm:py-3">
+        <div className="mx-auto flex max-w-5xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <PuPulseLogo className="h-7 w-7 shrink-0 shadow-sm sm:h-8 sm:w-8" />
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-bold text-ink">
+                  PU-Pulse Officer ({session.pu_id})
+                </h1>
+                <p className="truncate text-[11px] text-ink-muted sm:text-xs">
+                  {activePu
+                    ? `${activePu.state} → ${activePu.lga} → ${activePu.ward}`
+                    : 'Offline Polling Unit Companion'}
+                </p>
+              </div>
             </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleSignOut}
+              className="shrink-0 sm:hidden"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Exit
+            </Button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <div
               role="status"
               aria-live="polite"
-              className="flex flex-wrap items-center gap-2"
+              className="flex flex-wrap items-center gap-1.5 sm:gap-2"
             >
               <Badge
                 tone={isOnline ? 'success' : 'warning'}
                 icon={isOnline ? Wifi : WifiOff}
               >
-                {isOnline ? 'Online' : 'Offline • SMS ready'}
+                {isOnline ? 'Online' : 'Offline • SMS'}
               </Badge>
               <Badge tone={aiReady ? 'success' : 'warning'} icon={Cpu}>
-                {aiReady ? 'Offline AI ready' : 'Offline AI not ready'}
+                {aiReady ? 'AI ready' : 'Loading AI'}
               </Badge>
             </div>
 
@@ -581,7 +606,7 @@ export default function ElectionDayOfficerPage() {
               type="button"
               onClick={jumpToDrafts}
               title="Open saved SMS drafts"
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 ${
                 rightTab === 'drafts'
                   ? 'border-brand bg-brand text-white'
                   : outbox.length > 0
@@ -590,10 +615,16 @@ export default function ElectionDayOfficerPage() {
               }`}
             >
               <Send className="h-3 w-3" aria-hidden="true" />
-              SMS Drafts: {outbox.length}
+              Drafts: {outbox.length}
             </button>
 
-            <Button type="button" variant="secondary" size="sm" onClick={handleSignOut}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleSignOut}
+              className="hidden sm:inline-flex"
+            >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Exit PU
             </Button>
           </div>
@@ -629,6 +660,7 @@ export default function ElectionDayOfficerPage() {
               type="button"
               onClick={() => handleReport()}
               isLoading={isChecking}
+              disabled={questionText.trim().length < 6}
               className="w-full"
             >
               {isChecking
@@ -700,7 +732,7 @@ export default function ElectionDayOfficerPage() {
                 )}
               </div>
 
-              {result.channel !== 'SELF_RESOLVE' && (
+              {(result.channel === 'RATECH' || result.channel === 'SPO') && (
                 <div className="rounded-md border border-[#D1D9D3] bg-[#F4F6F3] p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                     <span className="font-semibold">
@@ -730,18 +762,21 @@ export default function ElectionDayOfficerPage() {
                     <a
                       href={buildSmsHref(GATEWAY_NUMBER, result.sms_payload)}
                       onClick={(e) => handleOpenSmsClick(e, result.id, result.sms_payload)}
-                      className={buttonClasses({ size: 'sm', className: 'w-full' })}
+                      className={buttonClasses({
+                        size: 'sm',
+                        className: 'w-full whitespace-nowrap px-2.5 text-xs',
+                      })}
                     >
-                      <Send className="w-3.5 h-3.5" aria-hidden="true" /> Open SMS App
+                      <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Open SMS App
                     </a>
                     <Button
                       type="button"
                       variant="secondary"
                       size="sm"
-                      className="w-full"
+                      className="w-full whitespace-nowrap px-2.5 text-xs"
                       onClick={() => handleCopySms(result.id, result.sms_payload)}
                     >
-                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span aria-live="polite">
                         {copiedId === result.id ? 'Copied!' : 'Copy SMS'}
                       </span>
@@ -877,18 +912,21 @@ export default function ElectionDayOfficerPage() {
                           <a
                             href={buildSmsHref(GATEWAY_NUMBER, item.sms_payload)}
                             onClick={(e) => handleOpenSmsClick(e, item.id, item.sms_payload)}
-                            className={buttonClasses({ size: 'sm', className: 'w-full' })}
+                            className={buttonClasses({
+                              size: 'sm',
+                              className: 'w-full whitespace-nowrap px-2.5 text-xs',
+                            })}
                           >
-                            <Send className="h-3 w-3" aria-hidden="true" /> Open SMS App
+                            <Send className="h-3 w-3 shrink-0" aria-hidden="true" /> Open SMS App
                           </a>
                           <Button
                             type="button"
                             variant="secondary"
                             size="sm"
-                            className="w-full"
+                            className="w-full whitespace-nowrap px-2.5 text-xs"
                             onClick={() => handleCopySms(item.id, item.sms_payload)}
                           >
-                            <Copy className="h-3 w-3" aria-hidden="true" />
+                            <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
                             {copiedId === item.id ? 'Copied!' : 'Copy SMS'}
                           </Button>
                         </div>
