@@ -124,13 +124,17 @@ function severityLabel(severity: string) {
 }
 
 function AlertStatusBadge({ alert }: { alert: FieldAlert }) {
-  return alert.status === 'DISPATCHED' ? (
+  if (alert.status !== 'DISPATCHED') {
+    return (
+      <Badge tone="warning" icon={AlertTriangle} className="shrink-0 whitespace-nowrap">
+        Pending
+      </Badge>
+    );
+  }
+  const isSiteVisit = alert.claimed_by?.includes('Site Visit');
+  return (
     <Badge tone="success" icon={CheckCircle2} className="shrink-0 whitespace-nowrap">
-      Resolved {formatTime(alert.claimed_at)}
-    </Badge>
-  ) : (
-    <Badge tone="warning" icon={AlertTriangle} className="shrink-0 whitespace-nowrap">
-      Pending
+      {isSiteVisit ? 'Resolved' : 'Responded'} {formatTime(alert.claimed_at)}
     </Badge>
   );
 }
@@ -701,7 +705,7 @@ export default function WardSupportDesk() {
                   </Card>
                   <Card className="border-l-4 border-l-success px-4 py-3">
                     <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                      Resolved ({responseRate}%)
+                      Responded ({responseRate}%)
                     </p>
                     <p className="mt-1 text-2xl font-bold text-success">{handledCount}</p>
                   </Card>
@@ -898,9 +902,13 @@ export default function WardSupportDesk() {
                         {selectedAlert.status === 'DISPATCHED' ? (
                           <Alert
                             tone="success"
-                            heading={`Resolved at ${formatTime(selectedAlert.claimed_at)}`}
+                            heading={`${
+                              selectedAlert.claimed_by?.includes('Site Visit')
+                                ? 'Resolved'
+                                : 'Responded'
+                            } at ${formatTime(selectedAlert.claimed_at)}`}
                           >
-                            {selectedAlert.claimed_by || 'Resolution recorded.'}
+                            {selectedAlert.claimed_by || 'Response recorded.'}
                           </Alert>
                         ) : (
                           <div className="space-y-3 border-t border-line pt-3">

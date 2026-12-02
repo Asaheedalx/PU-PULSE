@@ -832,7 +832,7 @@ export default function AdminPortalPage() {
                   </div>
                   <div className="text-xl font-bold text-emerald-700 mt-1">{responseRate}%</div>
                   <div className="text-[11px] text-slate-500 mt-1.5 font-medium">
-                    {respondedCount} of {scopedAlerts.length} resolved
+                    {respondedCount} of {scopedAlerts.length} responded
                   </div>
                 </div>
 
@@ -1103,7 +1103,7 @@ export default function AdminPortalPage() {
                         <div className="font-bold text-[#111827]">{row.alerts}</div>
                       </div>
                       <div>
-                        <div className="text-[10px] text-slate-400">Resolved</div>
+                        <div className="text-[10px] text-slate-400">Responded</div>
                         <div className="font-bold text-emerald-700">{row.responded}</div>
                       </div>
                     </div>

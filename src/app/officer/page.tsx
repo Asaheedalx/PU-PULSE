@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Wifi,
   WifiOff,
@@ -43,9 +43,8 @@ const PU_CACHE_KEY = 'pupulse_cached_pus_v1';
 const MANUAL_CACHE_KEY = 'pupulse_cached_manual_v1';
 const OUTBOX_KEY = 'pupulse_offline_outbox_v1';
 const ELECTION_SESSION_KEY = 'pupulse_election_day_session_v1';
-const GATEWAY_STORAGE_KEY = 'pupulse_sms_gateway_v1';
-const DEFAULT_GATEWAY_NUMBER =
-  process.env.NEXT_PUBLIC_SMS_GATEWAY_NUMBER || '+2348000002027';
+const GATEWAY_NUMBER =
+  process.env.NEXT_PUBLIC_SMS_GATEWAY_NUMBER || '+2348167022896';
 
 interface OfficerSession {
   pu_id: string;
@@ -83,6 +82,13 @@ function channelTone(channel: string): BadgeTone {
   return 'neutral';
 }
 
+function buildSmsHref(number: string, body: string) {
+  const cleanNumber = number.replace(/[^\d+]/g, '');
+  const isIos =
+    typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+  return `sms:${cleanNumber}${isIos ? '&' : '?'}body=${encodeURIComponent(body)}`;
+}
+
 export default function ElectionDayOfficerPage() {
   const [session, setSession] = useState<OfficerSession | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(true);
@@ -102,12 +108,14 @@ export default function ElectionDayOfficerPage() {
   const [result, setResult] = useState<OfflineTriageOutput | null>(null);
   const [outbox, setOutbox] = useState<OutboxDraft[]>([]);
   const [guideSearch, setGuideSearch] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [gatewayNumber, setGatewayNumber] = useState(DEFAULT_GATEWAY_NUMBER);
-  const [editingGateway, setEditingGateway] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [desktopSmsNoticeId, setDesktopSmsNoticeId] = useState<string | null>(null);
+  const [rightTab, setRightTab] = useState<'guide' | 'drafts'>('guide');
 
   const [aiReady, setAiReady] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
+
+  const rightPanelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setIsOnline(navigator.onLine);
@@ -123,11 +131,6 @@ export default function ElectionDayOfficerPage() {
 
     if (navigator.storage?.persist) {
       navigator.storage.persist().catch(() => {});
-    }
-
-    const savedGateway = localStorage.getItem(GATEWAY_STORAGE_KEY);
-    if (savedGateway && savedGateway.trim()) {
-      setGatewayNumber(savedGateway.trim());
     }
 
     const savedSession = localStorage.getItem(ELECTION_SESSION_KEY);
@@ -241,6 +244,39 @@ export default function ElectionDayOfficerPage() {
     localStorage.setItem(OUTBOX_KEY, JSON.stringify(updated));
   }
 
+  function jumpToDrafts() {
+    setRightTab('drafts');
+    setTimeout(() => {
+      rightPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  }
+
+  function handleCopySms(id: string, payload: string) {
+    navigator.clipboard?.writeText(payload).catch(() => {});
+    setCopiedId(id);
+    setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2200);
+  }
+
+  function handleOpenSmsClick(
+    e: React.MouseEvent<HTMLAnchorElement>,
+    id: string,
+    payload: string
+  ) {
+    const isMobile =
+      typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+    if (!isMobile) {
+      e.preventDefault();
+      navigator.clipboard?.writeText(payload).catch(() => {});
+      setCopiedId(id);
+      setDesktopSmsNoticeId(id);
+      setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2500);
+    } else {
+      setDesktopSmsNoticeId(null);
+    }
+  }
+
   async function handleOfficerEnter(e: React.FormEvent) {
     e.preventDefault();
     setOfficerError('');
@@ -281,6 +317,7 @@ export default function ElectionDayOfficerPage() {
     setIsChecking(true);
     setAiAnswer('');
     setAskError('');
+    setDesktopSmsNoticeId(null);
 
     try {
       if (isOnline && !manualOverride) {
@@ -341,8 +378,6 @@ export default function ElectionDayOfficerPage() {
       g.title.toLowerCase().includes(guideSearch.toLowerCase()) ||
       g.category.toLowerCase().includes(guideSearch.toLowerCase())
   );
-
-  const outboxTone: BadgeTone = outbox.length === 0 ? 'neutral' : 'info';
 
   /* ---------------- 1. POLLING UNIT ACTIVATION GATE ---------------- */
   if (!session) {
@@ -507,8 +542,9 @@ export default function ElectionDayOfficerPage() {
 
   /* ---------------- 2. ELECTION DAY OFFICER WORKSPACE ---------------- */
   return (
-    <main className="min-h-screen bg-[#F4F6F3] text-[#111827] pb-12">
-      <header className="sticky top-0 z-20 border-b border-line bg-surface px-4 py-3 sm:px-6">
+    <main className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#F4F6F3] text-[#111827]">
+      {/* TOP HEADER (LOCKED) */}
+      <header className="sticky top-0 z-20 shrink-0 border-b border-line bg-surface px-4 py-3 sm:px-6">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <PuPulseLogo className="h-8 w-8 shrink-0 shadow-sm" />
@@ -539,14 +575,23 @@ export default function ElectionDayOfficerPage() {
               <Badge tone={aiReady ? 'success' : 'warning'} icon={Cpu}>
                 {aiReady ? 'Offline AI ready' : 'Offline AI not ready'}
               </Badge>
-              <Badge
-                tone={outboxTone}
-                icon={Send}
-                title="Prepared SMS drafts saved locally — send only if unresolved"
-              >
-                SMS Drafts: {outbox.length}
-              </Badge>
             </div>
+
+            <button
+              type="button"
+              onClick={jumpToDrafts}
+              title="Open saved SMS drafts"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 ${
+                rightTab === 'drafts'
+                  ? 'border-brand bg-brand text-white'
+                  : outbox.length > 0
+                  ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                  : 'border-line bg-surface-subtle text-ink-secondary hover:bg-surface-muted'
+              }`}
+            >
+              <Send className="h-3 w-3" aria-hidden="true" />
+              SMS Drafts: {outbox.length}
+            </button>
 
             <Button type="button" variant="secondary" size="sm" onClick={handleSignOut}>
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Exit PU
@@ -555,12 +600,13 @@ export default function ElectionDayOfficerPage() {
         </div>
       </header>
 
-      <div className="mx-auto grid w-full max-w-5xl grid-cols-1 items-start gap-6 px-4 pt-6 sm:px-6 lg:grid-cols-12">
-        {/* LEFT COLUMN (7 cols) */}
-        <div className="lg:col-span-7 space-y-5">
-          <section className="bg-white border border-[#E2E8E4] rounded-xl p-5 space-y-4 shadow-sm">
+      {/* 2-COLUMN INDEPENDENTLY SCROLLABLE WORKSPACE */}
+      <div className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-12 lg:overflow-hidden">
+        {/* LEFT COLUMN (7 cols): Report Issue + Step-by-Step Resolution & 2G SMS */}
+        <div className="space-y-4 lg:col-span-7 lg:h-full lg:overflow-y-auto lg:pr-1">
+          <section className="rounded-xl border border-[#E2E8E4] bg-white p-5 space-y-4 shadow-sm">
             <div className="flex items-center gap-2 text-sm font-bold text-[#111827]">
-              <HelpCircle className="w-4 h-4 text-[#14532D]" aria-hidden="true" />
+              <HelpCircle className="h-4 w-4 text-[#14532D]" aria-hidden="true" />
               Report a polling unit issue
             </div>
 
@@ -598,7 +644,7 @@ export default function ElectionDayOfficerPage() {
           </section>
 
           {result && (
-            <section className="bg-white border border-[#14532D] rounded-xl p-5 space-y-4 shadow-sm">
+            <section className="rounded-xl border border-[#14532D] bg-white p-5 space-y-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Badge tone={channelTone(result.channel)}>
                   {result.channel === 'SELF_RESOLVE'
@@ -639,7 +685,7 @@ export default function ElectionDayOfficerPage() {
                 </div>
               )}
 
-              <div className="bg-[#F4F6F3] rounded-md p-3.5 border border-[#E2E8E4] space-y-1.5">
+              <div className="rounded-md border border-[#E2E8E4] bg-[#F4F6F3] p-3.5 space-y-1.5">
                 <div className="text-xs font-bold text-[#14532D]">Steps to Try Right Now:</div>
                 {aiAnswer ? (
                   <div className="text-xs text-slate-800 whitespace-pre-line leading-relaxed">
@@ -655,49 +701,35 @@ export default function ElectionDayOfficerPage() {
               </div>
 
               {result.channel !== 'SELF_RESOLVE' && (
-                <div className="bg-[#F4F6F3] rounded-md p-3.5 border border-[#D1D9D3] space-y-2">
-                  <div className="flex justify-between text-xs text-slate-600">
+                <div className="rounded-md border border-[#D1D9D3] bg-[#F4F6F3] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                     <span className="font-semibold">
-                      Unresolved? Escalate via 2G SMS (Saved as Draft)
+                      Unresolved? Escalate via 2G SMS (Saved to Drafts)
                     </span>
                     <span className="font-mono">{result.sms_payload.length}/160 chars</span>
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    Try the steps above first. Only tap Open SMS App if the issue is still not
-                    fixed—nothing is sent automatically.
+                    Try the steps above first. Only tap <strong>Open SMS App</strong> if the issue
+                    is still not fixed—nothing is sent automatically.
                   </p>
-                  <code className="block text-xs font-mono text-[#14532D] break-all bg-white border border-[#E2E8E4] p-2.5 rounded">
+                  <code className="block break-all rounded border border-[#E2E8E4] bg-white p-2.5 font-mono text-xs text-[#14532D]">
                     {result.sms_payload}
                   </code>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span>
-                      Gateway: <strong className="font-mono text-ink">{gatewayNumber}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setEditingGateway((v) => !v)}
-                      className="font-semibold text-brand hover:underline"
-                    >
-                      {editingGateway ? 'Done' : 'Change test number'}
-                    </button>
+                  <div className="text-[11px] text-slate-500">
+                    Official Gateway: <strong className="font-mono text-ink">{GATEWAY_NUMBER}</strong>
                   </div>
-                  {editingGateway && (
-                    <div className="flex gap-2">
-                      <Input
-                        type="tel"
-                        value={gatewayNumber}
-                        onChange={(e) => {
-                          setGatewayNumber(e.target.value);
-                          localStorage.setItem(GATEWAY_STORAGE_KEY, e.target.value.trim());
-                        }}
-                        placeholder="+2348012345678"
-                        className="font-mono text-xs"
-                      />
+                  {desktopSmsNoticeId === result.id && (
+                    <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
+                      <strong>Desktop browser detected:</strong> Computers do not have a cellular
+                      SMS app. The signed packet has been <strong>copied to your clipboard</strong>{' '}
+                      — paste it into <strong>PU-Pulse Ward → Simulate SMS</strong> or open{' '}
+                      <code>/officer</code> on a phone to send over 2G.
                     </div>
                   )}
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="grid grid-cols-2 gap-2 pt-0.5">
                     <a
-                      href={`sms:${gatewayNumber}?body=${encodeURIComponent(result.sms_payload)}`}
+                      href={buildSmsHref(GATEWAY_NUMBER, result.sms_payload)}
+                      onClick={(e) => handleOpenSmsClick(e, result.id, result.sms_payload)}
                       className={buttonClasses({ size: 'sm', className: 'w-full' })}
                     >
                       <Send className="w-3.5 h-3.5" aria-hidden="true" /> Open SMS App
@@ -707,14 +739,12 @@ export default function ElectionDayOfficerPage() {
                       variant="secondary"
                       size="sm"
                       className="w-full"
-                      onClick={() => {
-                        navigator.clipboard.writeText(result.sms_payload);
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 2000);
-                      }}
+                      onClick={() => handleCopySms(result.id, result.sms_payload)}
                     >
                       <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span aria-live="polite">{copied ? 'Copied!' : 'Copy SMS'}</span>
+                      <span aria-live="polite">
+                        {copiedId === result.id ? 'Copied!' : 'Copy SMS'}
+                      </span>
                     </Button>
                   </div>
                 </div>
@@ -723,115 +753,163 @@ export default function ElectionDayOfficerPage() {
           )}
         </div>
 
-        {/* RIGHT COLUMN (5 cols): Officer Reference Guide + Manual SMS Drafts */}
-        <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-5">
-          <section className="bg-white border border-[#E2E8E4] rounded-xl p-5 space-y-3 shadow-sm">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#111827]">
-              <BookOpen className="w-4 h-4 text-[#14532D]" />
-              Officer Field Reference Guide
+        {/* RIGHT COLUMN (5 cols): Tabbed Reference Guide & Saved SMS Drafts */}
+        <div
+          ref={rightPanelRef}
+          className="lg:col-span-5 lg:h-full lg:overflow-hidden flex flex-col"
+        >
+          <section className="flex flex-1 flex-col overflow-hidden rounded-xl border border-[#E2E8E4] bg-white shadow-sm">
+            {/* Panel Tab Header */}
+            <div className="grid shrink-0 grid-cols-2 border-b border-line bg-surface-subtle p-1.5 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setRightTab('guide')}
+                className={`flex items-center justify-center gap-1.5 rounded-control px-3 py-2 text-xs font-bold transition ${
+                  rightTab === 'guide'
+                    ? 'bg-white text-[#14532D] shadow-sm'
+                    : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                Reference Guide
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightTab('drafts')}
+                className={`flex items-center justify-center gap-1.5 rounded-control px-3 py-2 text-xs font-bold transition ${
+                  rightTab === 'drafts'
+                    ? 'bg-white text-[#14532D] shadow-sm'
+                    : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                SMS Drafts ({outbox.length})
+              </button>
             </div>
-            <FormField id="election-day-guide-search" label="Search the reference guide">
-              <Input
-                id="election-day-guide-search"
-                type="search"
-                value={guideSearch}
-                onChange={(e) => setGuideSearch(e.target.value)}
-                placeholder="Search BVAS, accreditation, ballot, EC8A..."
-              />
-            </FormField>
-            <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-              {filteredGuide.slice(0, 25).map((item) => (
-                <details
-                  key={item.id}
-                  className="bg-[#F4F6F3] border border-[#E2E8E4] rounded-md p-3 text-xs"
-                >
-                  <summary className="font-semibold text-[#111827] cursor-pointer">
-                    {item.title}
-                  </summary>
-                  <ul className="list-disc list-inside text-slate-600 mt-2 space-y-1">
-                    {item.self_fix_steps.map((step, i) => (
-                      <li key={i}>{step}</li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
-            </div>
-          </section>
 
-          {outbox.length > 0 && (
-            <section className="space-y-3 rounded-card border border-line bg-surface p-card shadow-card">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-ink">
-                  Saved SMS Drafts ({outbox.length})
-                </h2>
-                <Badge tone="neutral" icon={Clock}>
-                  Manual 2G SMS only
-                </Badge>
+            {/* TAB 1: OFFICER FIELD REFERENCE GUIDE */}
+            {rightTab === 'guide' && (
+              <div className="flex flex-1 flex-col overflow-hidden p-4 sm:p-5 space-y-3">
+                <FormField id="election-day-guide-search" label="Search the reference guide">
+                  <Input
+                    id="election-day-guide-search"
+                    type="search"
+                    value={guideSearch}
+                    onChange={(e) => setGuideSearch(e.target.value)}
+                    placeholder="Search BVAS, accreditation, ballot, EC8A..."
+                  />
+                </FormField>
+                <div className="flex-1 space-y-2 overflow-y-auto pr-1 max-h-[420px] lg:max-h-none">
+                  {filteredGuide.slice(0, 25).map((item) => (
+                    <details
+                      key={item.id}
+                      className="rounded-md border border-[#E2E8E4] bg-[#F4F6F3] p-3 text-xs"
+                    >
+                      <summary className="cursor-pointer font-semibold text-[#111827]">
+                        {item.title}
+                      </summary>
+                      <ul className="mt-2 list-disc list-inside space-y-1 text-slate-600">
+                        {item.self_fix_steps.map((step, i) => (
+                          <li key={i}>{step}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  ))}
+                </div>
               </div>
-              <p className="text-xs text-ink-muted">
-                Saved locally so you don&apos;t have to retype. Nothing is sent automatically—tap a
-                draft to send via SMS or dismiss if fixed on-site.
-              </p>
-              <div className="max-h-64 space-y-2 overflow-y-auto pr-1" aria-live="polite">
-                {outbox.map((item) => (
-                  <details
-                    key={item.id}
-                    className="min-w-0 rounded-control border border-line bg-surface-subtle px-3 py-2"
+            )}
+
+            {/* TAB 2: SAVED SMS DRAFTS (MANUAL 2G ONLY) */}
+            {rightTab === 'drafts' && (
+              <div className="flex flex-1 flex-col overflow-hidden p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-ink-muted">
+                    Saved locally so you never retype. Nothing sends automatically—send only if
+                    unresolved.
+                  </p>
+                  <Badge tone="neutral" icon={Clock}>
+                    Gateway: {GATEWAY_NUMBER}
+                  </Badge>
+                </div>
+
+                {outbox.length === 0 ? (
+                  <div className="flex flex-1 flex-col items-center justify-center py-10 text-center text-xs text-ink-muted">
+                    No SMS drafts saved yet. Report an unresolved issue on the left to prepare a
+                    signed 160-character SMS.
+                  </div>
+                ) : (
+                  <div
+                    className="flex-1 space-y-2.5 overflow-y-auto pr-1 max-h-[440px] lg:max-h-none"
+                    aria-live="polite"
                   >
-                    <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="block break-all font-mono text-xs font-semibold text-ink">
-                          {item.channel} • {item.issue_code}
-                        </span>
-                        <span className="text-[11px] text-ink-muted">
-                          {formatDraftDateTime(item.saved_at)}
-                        </span>
-                      </div>
-                      <Badge tone="neutral" className="shrink-0">
-                        Draft
-                      </Badge>
-                    </summary>
-                    <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
-                      <code className="block break-all rounded border border-line bg-white p-2 font-mono text-[11px] text-brand">
-                        {item.sms_payload}
-                      </code>
-                      <div className="grid grid-cols-2 gap-2">
-                        <a
-                          href={`sms:${gatewayNumber}?body=${encodeURIComponent(item.sms_payload)}`}
-                          className={buttonClasses({ size: 'sm', className: 'w-full' })}
-                        >
-                          <Send className="h-3 w-3" aria-hidden="true" /> Open SMS App
-                        </a>
+                    {outbox.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-control border border-line bg-surface-subtle p-3 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="block break-all font-mono text-xs font-bold text-ink">
+                              {item.channel} • {item.issue_code}
+                            </span>
+                            <span className="text-[11px] text-ink-muted">
+                              {formatDraftDateTime(item.saved_at)}
+                            </span>
+                          </div>
+                          <Badge tone="neutral" className="shrink-0">
+                            Draft
+                          </Badge>
+                        </div>
+
+                        <code className="block break-all rounded border border-line bg-white p-2 font-mono text-[11px] text-brand">
+                          {item.sms_payload}
+                        </code>
+
+                        {desktopSmsNoticeId === item.id && (
+                          <div className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-900">
+                            <strong>Desktop browser detected:</strong> Copied to clipboard. Paste
+                            into <strong>PU-Pulse Ward → Simulate SMS</strong> or open{' '}
+                            <code>/officer</code> on a mobile phone to send via 2G SMS.
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <a
+                            href={buildSmsHref(GATEWAY_NUMBER, item.sms_payload)}
+                            onClick={(e) => handleOpenSmsClick(e, item.id, item.sms_payload)}
+                            className={buttonClasses({ size: 'sm', className: 'w-full' })}
+                          >
+                            <Send className="h-3 w-3" aria-hidden="true" /> Open SMS App
+                          </a>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="w-full"
+                            onClick={() => handleCopySms(item.id, item.sms_payload)}
+                          >
+                            <Copy className="h-3 w-3" aria-hidden="true" />
+                            {copiedId === item.id ? 'Copied!' : 'Copy SMS'}
+                          </Button>
+                        </div>
+
                         <Button
                           type="button"
-                          variant="secondary"
+                          variant="ghost"
                           size="sm"
-                          className="w-full"
-                          onClick={() => {
-                            navigator.clipboard.writeText(item.sms_payload);
-                            setCopied(true);
-                            setTimeout(() => setCopied(false), 2000);
-                          }}
+                          className="w-full text-xs text-ink-muted"
+                          onClick={() => removeDraft(item.id)}
                         >
-                          <Copy className="h-3 w-3" aria-hidden="true" /> Copy SMS
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Resolved On-Site (Remove Draft)
                         </Button>
                       </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="w-full text-xs text-ink-muted"
-                        onClick={() => removeDraft(item.id)}
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Resolved On-Site (Remove Draft)
-                      </Button>
-                    </div>
-                  </details>
-                ))}
+                    ))}
+                  </div>
+                )}
               </div>
-            </section>
-          )}
+            )}
+          </section>
         </div>
       </div>
     </main>
