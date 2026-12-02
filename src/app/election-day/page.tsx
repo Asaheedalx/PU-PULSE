@@ -17,7 +17,7 @@ import {
   Clock,
   Cpu,
 } from 'lucide-react';
-import { Badge, Button, type BadgeTone } from '@/components/ui';
+import { Alert, Badge, Button, buttonClasses, Card, FormField, getFieldDescribedBy, Input, Select, Textarea, type BadgeTone } from '@/components/ui';
 import { loadOfflineNeuralModel, neuralMatchManual } from '@/lib/neural-triage';
 import { CommandChannel, PollingUnit } from '@/lib/types';
 import {
@@ -326,15 +326,16 @@ export default function ElectionDayOfficerPage() {
   /* ---------------- 1. POLLING UNIT ACTIVATION GATE ---------------- */
   if (!session) {
     return (
-      <main className="min-h-screen bg-[#F4F6F3] text-[#111827] flex items-center justify-center p-6">
-        <div className="max-w-lg w-full bg-white border border-[#E2E8E4] rounded-xl p-7 space-y-5 shadow-sm">
+      <main className="flex min-h-screen items-center justify-center bg-canvas p-4 text-ink sm:p-6">
+        <Card className="w-full max-w-lg space-y-5 p-6 sm:p-7">
           <div>
-            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#14532D]">
-              <Lock className="w-4 h-4" /> PU-Pulse • Election Day Field Mode
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand">
+              <Lock className="w-4 h-4" aria-hidden="true" /> PU-Pulse • Election Day Field Mode
             </div>
-            <h1 className="text-xl font-bold text-[#111827] mt-1">Connect Your Polling Unit</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Select your location and enter the PU Access Code issued by your Ward RATECH. Works 100% offline once loaded.
+            <h1 className="mt-1 text-xl font-bold text-ink">Connect Your Polling Unit</h1>
+            <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
+              Select your location and enter the PU Access Code issued by your Ward RATECH. Works
+              100% offline once loaded.
             </p>
             <div
               role="status"
@@ -353,101 +354,127 @@ export default function ElectionDayOfficerPage() {
             </div>
           </div>
 
-          <form onSubmit={handleOfficerEnter} className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <select
-                value={selState}
-                onChange={(e) => {
-                  setSelState(e.target.value);
-                  setSelLga('');
-                  setSelWard('');
-                  setSelPuId('');
-                }}
-                className="bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs"
-              >
-                <option value="">1. Select State...</option>
-                {states.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-              <select
-                value={selLga}
-                disabled={!selState}
-                onChange={(e) => {
-                  setSelLga(e.target.value);
-                  setSelWard('');
-                  setSelPuId('');
-                }}
-                className="bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs disabled:opacity-50"
-              >
-                <option value="">2. Select LGA...</option>
-                {lgas.map((l) => (
-                  <option key={l} value={l}>{l}</option>
-                ))}
-              </select>
-              <select
-                value={selWard}
-                disabled={!selLga}
-                onChange={(e) => {
-                  setSelWard(e.target.value);
-                  setSelPuId('');
-                }}
-                className="bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs disabled:opacity-50"
-              >
-                <option value="">3. Select Ward...</option>
-                {wards.map((w) => (
-                  <option key={w} value={w}>{w}</option>
-                ))}
-              </select>
-              <select
-                value={selPuId}
-                disabled={!selWard}
-                onChange={(e) => setSelPuId(e.target.value)}
-                className="bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs disabled:opacity-50"
-              >
-                <option value="">4. Select Polling Unit...</option>
-                {wardPus.map((u) => (
-                  <option key={u.pu_id} value={u.pu_id}>
-                    {u.pu_id} ({u.registered_voters} voters)
-                  </option>
-                ))}
-              </select>
+          <form onSubmit={handleOfficerEnter} className="space-y-4">
+            <p className="text-xs text-ink-muted">
+              Provide either a PU Access Code or the full State → LGA → Ward → Polling Unit
+              selection.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormField id="activation-state" label="State">
+                <Select
+                  id="activation-state"
+                  value={selState}
+                  onChange={(e) => {
+                    setSelState(e.target.value);
+                    setSelLga('');
+                    setSelWard('');
+                    setSelPuId('');
+                  }}
+                >
+                  <option value="">Select state...</option>
+                  {states.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField id="activation-lga" label="LGA">
+                <Select
+                  id="activation-lga"
+                  value={selLga}
+                  disabled={!selState}
+                  onChange={(e) => {
+                    setSelLga(e.target.value);
+                    setSelWard('');
+                    setSelPuId('');
+                  }}
+                >
+                  <option value="">Select LGA...</option>
+                  {lgas.map((l) => (
+                    <option key={l} value={l}>{l}</option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField id="activation-ward" label="Ward">
+                <Select
+                  id="activation-ward"
+                  value={selWard}
+                  disabled={!selLga}
+                  onChange={(e) => {
+                    setSelWard(e.target.value);
+                    setSelPuId('');
+                  }}
+                >
+                  <option value="">Select ward...</option>
+                  {wards.map((w) => (
+                    <option key={w} value={w}>{w}</option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField id="activation-pu" label="Polling unit">
+                <Select
+                  id="activation-pu"
+                  value={selPuId}
+                  disabled={!selWard}
+                  onChange={(e) => setSelPuId(e.target.value)}
+                >
+                  <option value="">Select polling unit...</option>
+                  {wardPus.map((u) => (
+                    <option key={u.pu_id} value={u.pu_id}>
+                      {u.pu_id} ({u.registered_voters} voters)
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
             </div>
 
-            <div className="relative">
-              <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={puCode}
-                onChange={(e) => setPuCode(e.target.value)}
-                placeholder="PU Access Code (e.g. PU-SIM00002-2027)"
-                className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md pl-9 pr-3 py-2.5 text-xs font-mono"
-              />
-            </div>
+            <FormField
+              id="pu-access-code"
+              label="PU Access Code"
+              hint="Optional if you selected a polling unit above."
+            >
+              <div className="relative">
+                <KeyRound
+                  className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                  aria-hidden="true"
+                />
+                <Input
+                  id="pu-access-code"
+                  type="text"
+                  value={puCode}
+                  onChange={(e) => setPuCode(e.target.value)}
+                  placeholder="PU-SIM00002-2027"
+                  autoComplete="off"
+                  className="pl-9 font-mono"
+                  aria-describedby={getFieldDescribedBy('pu-access-code', { hint: true })}
+                />
+              </div>
+            </FormField>
 
-            {officerError && <p className="text-xs text-[#B91C1C] font-medium">{officerError}</p>}
+            {officerError && (
+              <Alert tone="error" heading="Could not connect">
+                {officerError}
+              </Alert>
+            )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              <button
-                type="submit"
-                className="bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold py-2.5 rounded-md"
-              >
+            <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+              <Button type="submit" className="w-full">
                 Enter Polling Unit
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="secondary"
+                className="w-full"
                 onClick={() => saveSession({ pu_id: 'SIM-00002' })}
-                className="bg-[#E9EFEA] hover:bg-[#DCE7DF] text-[#14532D] border border-[#C5D6C8] text-xs font-semibold py-2.5 rounded-md"
               >
                 Demo Officer (SIM-00002)
-              </button>
+              </Button>
             </div>
           </form>
 
-          <p className="text-[11px] text-slate-400 text-center">
+          <p className="text-center text-xs text-ink-muted">
             Independent #AI4Elections prototype (synthetic data only). Not an official INEC portal.
           </p>
-        </div>
+        </Card>
       </main>
     );
   }
@@ -513,34 +540,42 @@ export default function ElectionDayOfficerPage() {
       <div className="mx-auto grid w-full max-w-5xl grid-cols-1 items-start gap-6 px-4 pt-6 sm:px-6 lg:grid-cols-12">
         {/* LEFT COLUMN (7 cols) */}
         <div className="lg:col-span-7 space-y-5">
-          <section className="bg-white border border-[#E2E8E4] rounded-xl p-5 space-y-3 shadow-sm">
+          <section className="bg-white border border-[#E2E8E4] rounded-xl p-5 space-y-4 shadow-sm">
             <div className="flex items-center gap-2 text-sm font-bold text-[#111827]">
-              <HelpCircle className="w-4 h-4 text-[#14532D]" />
-              Describe Your Polling Unit Issue (English or Pidgin)
+              <HelpCircle className="w-4 h-4 text-[#14532D]" aria-hidden="true" />
+              Report a polling unit issue
             </div>
 
-            <textarea
-              rows={3}
-              value={questionText}
-              onChange={(e) => setQuestionText(e.target.value)}
-              placeholder="e.g. BVAS screen froze and thumbprint is not scanning..."
-              className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md p-3 text-sm text-[#111827] placeholder-slate-400"
-            />
+            <FormField
+              id="election-day-issue"
+              label="Describe your polling unit issue"
+              hint="English or Pidgin. Include what you see on the device."
+            >
+              <Textarea
+                id="election-day-issue"
+                rows={3}
+                value={questionText}
+                onChange={(e) => setQuestionText(e.target.value)}
+                placeholder="e.g. BVAS screen froze and thumbprint is not scanning..."
+                aria-describedby={getFieldDescribedBy('election-day-issue', { hint: true })}
+              />
+            </FormField>
 
-            <button
+            <Button
+              type="button"
               onClick={() => handleReport()}
-              disabled={isChecking}
-              className="w-full bg-[#14532D] hover:bg-[#166534] disabled:bg-slate-200 disabled:text-slate-400 text-white font-semibold py-2.5 rounded-md text-sm transition"
+              isLoading={isChecking}
+              className="w-full"
             >
               {isChecking
                 ? 'Analyzing Polling Unit Procedure...'
                 : 'Get Steps & Prepare Support SMS'}
-            </button>
+            </Button>
 
             {askError && (
-              <div className="text-xs text-[#B91C1C] bg-rose-50 border border-rose-200 rounded-md p-3 flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 shrink-0" /> {askError}
-              </div>
+              <Alert tone="error" heading="Could not prepare guidance">
+                {askError}
+              </Alert>
             )}
           </section>
 
@@ -613,20 +648,24 @@ export default function ElectionDayOfficerPage() {
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <a
                       href={`sms:${GATEWAY_NUMBER}?body=${encodeURIComponent(result.sms_payload)}`}
-                      className="flex items-center justify-center gap-1.5 bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold py-2 rounded-md"
+                      className={buttonClasses({ size: 'sm', className: 'w-full' })}
                     >
-                      <Send className="w-3.5 h-3.5" /> Open SMS App
+                      <Send className="w-3.5 h-3.5" aria-hidden="true" /> Open SMS App
                     </a>
-                    <button
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="w-full"
                       onClick={() => {
                         navigator.clipboard.writeText(result.sms_payload);
                         setCopied(true);
                         setTimeout(() => setCopied(false), 2000);
                       }}
-                      className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-[#111827] border border-[#D1D9D3] text-xs font-semibold py-2 rounded-md"
                     >
-                      <Copy className="w-3.5 h-3.5" /> {copied ? 'Copied!' : 'Copy SMS'}
-                    </button>
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span aria-live="polite">{copied ? 'Copied!' : 'Copy SMS'}</span>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -641,13 +680,15 @@ export default function ElectionDayOfficerPage() {
               <BookOpen className="w-4 h-4 text-[#14532D]" />
               Officer Field Reference Guide
             </div>
-            <input
-              type="text"
-              value={guideSearch}
-              onChange={(e) => setGuideSearch(e.target.value)}
-              placeholder="Search BVAS, accreditation, ballot, EC8A..."
-              className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2 text-xs"
-            />
+            <FormField id="election-day-guide-search" label="Search the reference guide">
+              <Input
+                id="election-day-guide-search"
+                type="search"
+                value={guideSearch}
+                onChange={(e) => setGuideSearch(e.target.value)}
+                placeholder="Search BVAS, accreditation, ballot, EC8A..."
+              />
+            </FormField>
             <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
               {filteredGuide.slice(0, 25).map((item) => (
                 <details

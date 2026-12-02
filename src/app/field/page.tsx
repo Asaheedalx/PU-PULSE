@@ -7,7 +7,6 @@ import {
   Send,
   BookOpen,
   CheckCircle2,
-  AlertTriangle,
   Copy,
   RefreshCw,
   Lock,
@@ -19,7 +18,16 @@ import {
   LogOut,
   ArrowLeft,
 } from 'lucide-react';
-import { Alert, Badge } from '@/components/ui';
+import {
+  Button,
+  Card,
+  FormField,
+  getFieldDescribedBy,
+  Input,
+  Textarea,
+  Alert,
+  Badge,
+} from '@/components/ui';
 import { loadOfflineNeuralModel, neuralMatchManual } from '@/lib/neural-triage';
 import { CommandChannel, PollingUnit } from '@/lib/types';
 import {
@@ -428,8 +436,9 @@ export default function PuPulseFieldPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto">
             <button
+              type="button"
               onClick={() => setSelectedPortal('voter')}
-              className="bg-white hover:border-[#14532D] border border-[#E2E8E4] rounded-xl p-6 text-left space-y-3 transition shadow-sm"
+              className="rounded-xl border border-[#E2E8E4] bg-white p-6 text-left space-y-3 shadow-sm transition hover:border-[#14532D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2"
             >
               <div className="w-10 h-10 rounded-lg bg-[#E9EFEA] text-[#14532D] flex items-center justify-center">
                 <Users className="w-5 h-5" />
@@ -442,8 +451,9 @@ export default function PuPulseFieldPage() {
             </button>
 
             <button
+              type="button"
               onClick={() => setSelectedPortal('trainee')}
-              className="bg-white hover:border-[#14532D] border border-[#E2E8E4] rounded-xl p-6 text-left space-y-3 transition shadow-sm"
+              className="rounded-xl border border-[#E2E8E4] bg-white p-6 text-left space-y-3 shadow-sm transition hover:border-[#14532D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2"
             >
               <div className="w-10 h-10 rounded-lg bg-[#E9EFEA] text-[#14532D] flex items-center justify-center">
                 <GraduationCap className="w-5 h-5" />
@@ -464,27 +474,30 @@ export default function PuPulseFieldPage() {
   if (!session && selectedPortal) {
     if (selectedPortal === 'voter' || selectedPortal === 'trainee') {
       return (
-        <main className="min-h-screen bg-[#F4F6F3] text-[#111827] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-[#E2E8E4] rounded-xl p-7 space-y-5 shadow-sm">
-            <button
+        <main className="flex min-h-screen items-center justify-center bg-canvas p-4 text-ink sm:p-6">
+          <Card className="w-full max-w-md space-y-5 p-6 sm:p-7">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="-ml-2"
               onClick={() => {
                 setSelectedPortal(null);
                 setAuthError('');
               }}
-              className="flex items-center gap-1 text-xs text-slate-500 hover:text-[#111827]"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back
-            </button>
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Back
+            </Button>
 
             <div>
-              <h1 className="text-xl font-bold text-[#111827]">
+              <h1 className="text-xl font-bold text-ink">
                 {authMode === 'forgot'
                   ? 'Reset Your Password'
                   : selectedPortal === 'voter'
                   ? 'PU-Pulse Voter Guide'
                   : 'Ad-Hoc Staff Training'}
               </h1>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
                 {authMode === 'login'
                   ? 'Sign in with your email to continue.'
                   : authMode === 'register'
@@ -493,56 +506,79 @@ export default function PuPulseFieldPage() {
               </p>
             </div>
 
-            <form onSubmit={handleEmailAuth} className="space-y-3">
+            <form onSubmit={handleEmailAuth} className="space-y-4">
               {authMode === 'register' && (
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Full Name"
-                  className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs"
-                />
-              )}
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email address"
-                className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs"
-              />
-              {authMode !== 'forgot' && (
-                <div className="space-y-1">
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password (6+ characters)"
-                    className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs"
+                <FormField
+                  id="field-name"
+                  label="Full name"
+                  hint="Optional; defaults to your email prefix."
+                >
+                  <Input
+                    id="field-name"
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Your name"
+                    autoComplete="name"
+                    aria-describedby={getFieldDescribedBy('field-name', { hint: true })}
                   />
+                </FormField>
+              )}
+              <FormField id="field-email" label="Email address" required>
+                <Input
+                  id="field-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  aria-required="true"
+                />
+              </FormField>
+              {authMode !== 'forgot' && (
+                <>
+                  <FormField
+                    id="field-password"
+                    label="Password"
+                    hint="At least 6 characters."
+                    required
+                  >
+                    <Input
+                      id="field-password"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                      aria-required="true"
+                      aria-describedby={getFieldDescribedBy('field-password', { hint: true })}
+                    />
+                  </FormField>
                   {authMode === 'login' && (
-                    <div className="text-right">
-                      <button
+                    <div className="-mt-2 text-right">
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         onClick={() => {
                           setAuthMode('forgot');
                           setAuthError('');
                           setAuthNotice('');
                         }}
-                        className="text-[11px] text-[#14532D] hover:underline font-medium"
                       >
                         Forgot password?
-                      </button>
+                      </Button>
                     </div>
                   )}
-                </div>
+                </>
               )}
-              {authError && <p className="text-xs text-[#B91C1C] font-medium">{authError}</p>}
-              {authNotice && <p className="text-xs text-[#14532D] font-medium">{authNotice}</p>}
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold py-2.5 rounded-md disabled:opacity-50"
-              >
+              {authError && (
+                <Alert tone="error" heading="Unable to continue">
+                  {authError}
+                </Alert>
+              )}
+              {authNotice && <Alert tone="success">{authNotice}</Alert>}
+              <Button type="submit" isLoading={authLoading} className="w-full">
                 {authLoading
                   ? 'Please wait...'
                   : authMode === 'login'
@@ -550,30 +586,32 @@ export default function PuPulseFieldPage() {
                   : authMode === 'register'
                   ? 'Create Account'
                   : 'Send Reset Link'}
-              </button>
+              </Button>
             </form>
 
-            <div className="flex items-center justify-between text-xs pt-1 border-t border-[#EEF2EF]">
-              <button
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setAuthMode(authMode === 'login' ? 'register' : 'login');
                   setAuthError('');
                   setAuthNotice('');
                 }}
-                className="text-slate-600 hover:text-[#111827]"
               >
                 {authMode === 'login' ? 'Need an account? Sign Up' : 'Back to Sign In'}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => handleDemoEmailLogin(selectedPortal)}
-                className="text-[#14532D] font-semibold hover:underline"
               >
                 Demo Sign In
-              </button>
+              </Button>
             </div>
-          </div>
+          </Card>
         </main>
       );
     }
@@ -614,13 +652,9 @@ export default function PuPulseFieldPage() {
               {isOnline ? 'Online' : 'Offline'}
             </Badge>
 
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="flex items-center gap-1 rounded-control border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink-secondary hover:bg-surface-subtle"
-            >
+            <Button type="button" variant="secondary" size="sm" onClick={handleSignOut}>
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Sign Out
-            </button>
+            </Button>
           </div>
         </div>
       </header>
@@ -650,18 +684,19 @@ export default function PuPulseFieldPage() {
                   >
                     {isOnline ? 'Chat online' : 'Chat offline'}
                   </Badge>
-                  <button
+                  <Button
                     type="button"
+                    variant="subtle"
+                    size="sm"
                     onClick={() => {
                       setChatHistory([]);
                       setAiAnswer('');
                       setAskError('');
                       setQuestionText('');
                     }}
-                    className="rounded-control border border-brand-border bg-brand-tint px-3 py-1.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-border/60"
                   >
                     + New Chat
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -717,9 +752,9 @@ export default function PuPulseFieldPage() {
                 )}
 
                 {askError && (
-                  <div className="text-xs text-[#B91C1C] bg-rose-50 border border-rose-200 rounded-md p-3 flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 shrink-0" /> {askError}
-                  </div>
+                  <Alert tone="error" heading="Could not send">
+                    {askError}
+                  </Alert>
                 )}
 
                 <div ref={chatEndRef} />
@@ -731,60 +766,79 @@ export default function PuPulseFieldPage() {
                   e.preventDefault();
                   handleAskOrReport();
                 }}
-                className="p-3.5 border-t border-[#E2E8E4] bg-white flex items-end gap-2"
+                className="space-y-2 border-t border-[#E2E8E4] bg-white p-3.5"
               >
-                <textarea
-                  rows={1}
-                  value={questionText}
-                  onChange={(e) => setQuestionText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleAskOrReport();
-                    }
-                  }}
-                  placeholder="Type your question and press Enter..."
-                  className="min-w-0 flex-1 resize-none rounded-control border border-line-strong bg-surface-muted px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={isChecking || !questionText.trim()}
-                  className="bg-[#14532D] hover:bg-[#166534] disabled:bg-slate-200 disabled:text-slate-400 text-white font-semibold px-4 py-2.5 rounded-lg text-xs flex items-center gap-1.5 transition shrink-0"
+                <label
+                  htmlFor="field-chat-input"
+                  className="block text-xs font-semibold text-ink-secondary"
                 >
-                  <Send className="w-3.5 h-3.5" /> Send
-                </button>
+                  Ask a question
+                </label>
+                <div className="flex items-end gap-2">
+                  <Textarea
+                    id="field-chat-input"
+                    rows={1}
+                    value={questionText}
+                    onChange={(e) => setQuestionText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleAskOrReport();
+                      }
+                    }}
+                    placeholder="Type your question and press Enter..."
+                    className="min-w-0 flex-1 resize-none rounded-control border border-line-strong bg-surface-muted px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                  />
+                  <Button
+                    type="submit"
+                    size="md"
+                    isLoading={isChecking}
+                    disabled={!questionText.trim()}
+                    className="shrink-0"
+                  >
+                    <Send className="w-3.5 h-3.5" aria-hidden="true" /> Send
+                  </Button>
+                </div>
               </form>
             </section>
           ) : (
             /* ELECTION DAY OFFICER: ISSUE REPORT & 2G SMS BUILDER */
-            <section className="bg-white border border-[#E2E8E4] rounded-lg p-5 space-y-3">
+            <section className="bg-white border border-[#E2E8E4] rounded-lg p-5 space-y-4">
               <div className="flex items-center gap-2 text-sm font-bold text-[#111827]">
-                <HelpCircle className="w-4 h-4 text-[#14532D]" />
-                Describe Your Polling Unit Issue (English or Pidgin)
+                <HelpCircle className="w-4 h-4 text-[#14532D]" aria-hidden="true" />
+                Report a polling unit issue
               </div>
 
-              <textarea
-                rows={3}
-                value={questionText}
-                onChange={(e) => setQuestionText(e.target.value)}
-                placeholder="e.g. BVAS screen froze and thumbprint is not scanning..."
-                className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md p-3 text-sm text-[#111827] placeholder-slate-400"
-              />
+              <FormField
+                id="officer-issue"
+                label="Describe your polling unit issue"
+                hint="English or Pidgin. Include what you see on the device."
+              >
+                <Textarea
+                  id="officer-issue"
+                  rows={3}
+                  value={questionText}
+                  onChange={(e) => setQuestionText(e.target.value)}
+                  placeholder="e.g. BVAS screen froze and thumbprint is not scanning..."
+                  aria-describedby={getFieldDescribedBy('officer-issue', { hint: true })}
+                />
+              </FormField>
 
-              <button
+              <Button
+                type="button"
                 onClick={() => handleAskOrReport()}
-                disabled={isChecking}
-                className="w-full bg-[#14532D] hover:bg-[#166534] disabled:bg-slate-200 disabled:text-slate-400 text-white font-semibold py-2.5 rounded-md text-sm transition"
+                isLoading={isChecking}
+                className="w-full"
               >
                 {isChecking
                   ? 'Checking Official INEC Guidelines...'
                   : 'Get Steps & Prepare Support SMS'}
-              </button>
+              </Button>
 
               {askError && (
-                <div className="text-xs text-[#B91C1C] bg-rose-50 border border-rose-200 rounded-md p-3 flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 shrink-0" /> {askError}
-                </div>
+                <Alert tone="error" heading="Could not prepare guidance">
+                  {askError}
+                </Alert>
               )}
             </section>
           )}
@@ -816,7 +870,7 @@ export default function PuPulseFieldPage() {
                     key={q}
                     type="button"
                     onClick={() => setQuestionText(q)}
-                    className="w-full text-left text-xs font-medium text-[#111827] bg-[#F4F6F3] hover:bg-[#E9EFEA] hover:text-[#14532D] border border-[#E2E8E4] rounded-lg px-3.5 py-2.5 transition"
+                    className="w-full text-left text-xs font-medium text-[#111827] bg-[#F4F6F3] hover:bg-[#E9EFEA] hover:text-[#14532D] border border-[#E2E8E4] rounded-lg px-3.5 py-2.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2"
                   >
                     {q}
                   </button>
@@ -833,13 +887,15 @@ export default function PuPulseFieldPage() {
                 <BookOpen className="w-4 h-4 text-[#14532D]" />
                 INEC Officer Reference Guide
               </div>
-              <input
-                type="text"
-                value={guideSearch}
-                onChange={(e) => setGuideSearch(e.target.value)}
-                placeholder="Search BVAS, accreditation, ballot, EC8A..."
-                className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2 text-xs"
-              />
+              <FormField id="field-guide-search" label="Search the reference guide">
+                <Input
+                  id="field-guide-search"
+                  type="search"
+                  value={guideSearch}
+                  onChange={(e) => setGuideSearch(e.target.value)}
+                  placeholder="Search BVAS, accreditation, ballot, EC8A..."
+                />
+              </FormField>
               <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
                 {filteredGuide.slice(0, 25).map((item) => (
                   <details

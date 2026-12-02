@@ -22,6 +22,15 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { PollingUnit } from '@/lib/types';
+import {
+  Alert,
+  Button,
+  Card,
+  FormField,
+  getFieldDescribedBy,
+  Input,
+  Select,
+} from '@/components/ui';
 
 interface AdminUser {
   id: string;
@@ -385,17 +394,19 @@ export default function AdminPortalPage() {
   /* ---------------- ADMIN SIGN-IN SCREEN ---------------- */
   if (!adminUser) {
     return (
-      <main className="min-h-screen bg-[#F4F6F3] text-[#111827] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-[#E2E8E4] rounded-xl p-7 space-y-5 shadow-sm">
-          <div className="flex items-center gap-2 text-[#14532D]">
-            <Lock className="w-5 h-5" />
-            <span className="text-xs font-bold uppercase tracking-wider">PU-Pulse Operations Portal</span>
+      <main className="flex min-h-screen items-center justify-center bg-canvas p-4 text-ink sm:p-6">
+        <Card className="w-full max-w-md space-y-5 p-6 sm:p-7">
+          <div className="flex items-center gap-2 text-brand">
+            <Lock className="h-5 w-5" aria-hidden="true" />
+            <span className="text-xs font-bold uppercase tracking-wider">
+              PU-Pulse Operations Portal
+            </span>
           </div>
           <div>
-            <h1 className="text-xl font-bold text-[#111827]">
+            <h1 className="text-xl font-bold text-ink">
               {authView === 'login' ? 'PU-Pulse Operations Sign In' : 'Reset Password'}
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
               {authView === 'login'
                 ? 'Independent #AI4Elections prototype. Sign in as National, State, or LGA Admin.'
                 : 'Enter your demo email to receive a password reset link.'}
@@ -403,80 +414,101 @@ export default function AdminPortalPage() {
           </div>
 
           {authView === 'login' ? (
-            <form onSubmit={handleLogin} className="space-y-3">
-              <input
-                type="email"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="Official Email (e.g. admin@pupulse.demo)"
-                className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs text-[#111827]"
-              />
-              <input
-                type="password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="Password"
-                className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs text-[#111827]"
-              />
-              {authMsg && <p className="text-xs text-[#14532D] font-medium">{authMsg}</p>}
-              {authErr && <p className="text-xs text-[#B91C1C] font-medium">{authErr}</p>}
-              <button
+            <form onSubmit={handleLogin} className="space-y-4">
+              <FormField id="admin-email" label="Official email" required>
+                <Input
+                  id="admin-email"
+                  type="email"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="admin@pupulse.demo"
+                  autoComplete="username"
+                  aria-required="true"
+                />
+              </FormField>
+              <FormField id="admin-password" label="Password" required>
+                <Input
+                  id="admin-password"
+                  type="password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  aria-required="true"
+                />
+              </FormField>
+              {authMsg && <Alert tone="info">{authMsg}</Alert>}
+              {authErr && (
+                <Alert tone="error" heading="Sign in failed">
+                  {authErr}
+                </Alert>
+              )}
+              <Button
                 type="submit"
-                className="w-full bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold py-2.5 rounded-md"
+                isLoading={authMsg === 'Signing in...'}
+                className="w-full"
               >
                 Sign In
-              </button>
-              <div className="flex items-center justify-between pt-1 text-xs">
-                <button
+              </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => {
                     setLoginEmail('admin@pupulse.demo');
                     setLoginPassword('Admin2027!');
                   }}
-                  className="text-[#14532D] font-semibold hover:underline"
                 >
                   Fill Demo National Admin
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => {
                     setAuthView('forgot');
                     setAuthErr('');
                     setAuthMsg('');
                   }}
-                  className="text-slate-500 hover:text-[#111827]"
                 >
                   Forgot Password?
-                </button>
+                </Button>
               </div>
             </form>
           ) : (
-            <form onSubmit={handleForgot} className="space-y-3">
-              <input
-                type="email"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="Enter your official email"
-                className="w-full bg-[#F4F6F3] border border-[#D1D9D3] rounded-md px-3 py-2.5 text-xs text-[#111827]"
-              />
-              {authMsg && <p className="text-xs text-[#14532D]">{authMsg}</p>}
-              {authErr && <p className="text-xs text-[#B91C1C]">{authErr}</p>}
-              <button
-                type="submit"
-                className="w-full bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold py-2.5 rounded-md"
-              >
+            <form onSubmit={handleForgot} className="space-y-4">
+              <FormField id="forgot-email" label="Official email" required>
+                <Input
+                  id="forgot-email"
+                  type="email"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="admin@pupulse.demo"
+                  autoComplete="email"
+                  aria-required="true"
+                />
+              </FormField>
+              {authMsg && <Alert tone="success">{authMsg}</Alert>}
+              {authErr && (
+                <Alert tone="error" heading="Reset link failed">
+                  {authErr}
+                </Alert>
+              )}
+              <Button type="submit" className="w-full">
                 Send Reset Link
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="secondary"
+                className="w-full"
                 onClick={() => setAuthView('login')}
-                className="w-full text-xs text-slate-500 hover:text-[#111827]"
               >
                 Back to Sign In
-              </button>
+              </Button>
             </form>
           )}
-        </div>
+        </Card>
       </main>
     );
   }
@@ -571,6 +603,7 @@ export default function AdminPortalPage() {
 
       {/* DARK EXECUTIVE SIDEBAR */}
       <aside
+        id="admin-sidebar"
         className={`fixed lg:static inset-y-0 left-0 z-40 w-60 bg-[#0F172A] text-slate-200 flex flex-col justify-between transition-transform duration-200 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
@@ -583,8 +616,13 @@ export default function AdminPortalPage() {
               </div>
               <span className="font-bold tracking-wide text-sm text-white">PU-PULSE</span>
             </div>
-            <button onClick={() => setMobileMenuOpen(false)} className="lg:hidden text-slate-400">
-              <X className="w-5 h-5" />
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="lg:hidden rounded-control p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              aria-label="Close navigation menu"
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
 
@@ -663,10 +701,14 @@ export default function AdminPortalPage() {
         <header className="h-16 shrink-0 bg-white border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between gap-4 z-20">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded-md text-slate-600 hover:bg-slate-100"
+              className="lg:hidden rounded-control p-1.5 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+              aria-label="Open navigation menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="admin-sidebar"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
             <div>
               <h1 className="text-sm font-bold text-[#111827]">
@@ -683,23 +725,39 @@ export default function AdminPortalPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden md:flex items-center gap-2 bg-[#F4F6F8] border border-slate-200 rounded-full px-3.5 py-1.5 w-60">
-              <Search className="w-3.5 h-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={`Search ${hierarchyLevel.toLowerCase()}...`}
-                className="bg-transparent text-xs text-slate-700 focus:outline-none w-full"
-              />
+            <div className="hidden md:block">
+              <label
+                htmlFor="admin-search"
+                className="mb-1 block text-[11px] font-semibold leading-none text-ink-muted"
+              >
+                Search {hierarchyLevel.toLowerCase()}
+              </label>
+              <div className="flex w-60 items-center gap-2 rounded-control border border-line bg-surface-subtle px-3 py-1.5 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20">
+                <Search className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                <input
+                  id="admin-search"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={`Search ${hierarchyLevel.toLowerCase()}...`}
+                  className="w-full bg-transparent text-sm text-slate-700 placeholder:text-ink-faint focus:outline-none"
+                />
+              </div>
             </div>
 
             <button
+              type="button"
               onClick={() => refreshAll(adminUser)}
               title="Refresh data"
-              className="p-2 rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50"
+              aria-label="Refresh data"
+              aria-busy={refreshing || undefined}
+              className="rounded-full border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={refreshing}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
             </button>
 
             <div className="hidden sm:flex items-center gap-2.5 pl-2 border-l border-slate-200">
@@ -719,9 +777,9 @@ export default function AdminPortalPage() {
         <main className="flex-1 overflow-y-auto px-4 lg:px-8 pb-6">
           <div className="max-w-7xl w-full mx-auto space-y-4">
           {toast && (
-            <div className="bg-[#E9EFEA] border border-[#14532D] text-[#14532D] text-xs font-semibold px-4 py-3 rounded-lg flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4" /> {toast}
-            </div>
+            <Alert tone="success" className="font-semibold">
+              {toast}
+            </Alert>
           )}
 
           {/* TAB 1: EXECUTIVE OVERVIEW */}
@@ -1061,12 +1119,22 @@ export default function AdminPortalPage() {
                 </p>
               </div>
 
-              <input
-                type="file"
-                accept=".pdf,.txt,.md,.json"
-                onChange={handleManualFileUpload}
-                className="block w-full text-xs text-slate-600 file:mr-4 file:py-2.5 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#14532D] file:text-white hover:file:bg-[#166534]"
-              />
+              <div className="space-y-2">
+                <label htmlFor="manual-file" className="block text-sm font-semibold text-ink">
+                  Upload INEC guideline file
+                </label>
+                <input
+                  id="manual-file"
+                  type="file"
+                  accept=".pdf,.txt,.md,.json"
+                  onChange={handleManualFileUpload}
+                  aria-describedby="manual-file-hint"
+                  className="block w-full text-sm text-ink-secondary file:mr-4 file:rounded-control file:border-0 file:bg-brand file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                />
+                <p id="manual-file-hint" className="text-xs text-ink-muted">
+                  Accepted formats: PDF, TXT, MD, or JSON. Uploads sync to all field apps.
+                </p>
+              </div>
 
               <div className="border-t border-slate-100 pt-4 space-y-2.5">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -1112,12 +1180,22 @@ export default function AdminPortalPage() {
                 </p>
               </div>
 
-              <input
-                type="file"
-                accept=".csv"
-                onChange={handleCsvUpload}
-                className="block w-full text-xs text-slate-600 file:mr-4 file:py-2.5 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#14532D] file:text-white hover:file:bg-[#166534]"
-              />
+              <div className="space-y-2">
+                <label htmlFor="csv-file" className="block text-sm font-semibold text-ink">
+                  Upload polling units register
+                </label>
+                <input
+                  id="csv-file"
+                  type="file"
+                  accept=".csv"
+                  onChange={handleCsvUpload}
+                  aria-describedby="csv-file-hint"
+                  className="block w-full text-sm text-ink-secondary file:mr-4 file:rounded-control file:border-0 file:bg-brand file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                />
+                <p id="csv-file-hint" className="text-xs text-ink-muted">
+                  CSV upload replaces the active polling unit register for this prototype dataset.
+                </p>
+              </div>
 
               <div className="border-t border-slate-100 pt-4 space-y-2.5">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -1157,74 +1235,113 @@ export default function AdminPortalPage() {
             <section className="space-y-4">
               <form
                 onSubmit={handleCreateSubAdmin}
-                className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3"
+                className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4"
               >
-                <h2 className="text-sm font-bold text-[#111827]">Add State or LGA ICT Officer</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <input
-                    type="text"
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    placeholder="Officer Full Name"
-                    className="bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="email"
-                    value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="Official Email"
-                    className="bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="password"
-                    value={newPass}
-                    onChange={(e) => setNewPass(e.target.value)}
-                    placeholder="Password (6+ chars)"
-                    className="bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-2 text-xs"
-                  />
+                <div>
+                  <h2 className="text-sm font-bold text-[#111827]">
+                    Add State or LGA ICT Officer
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Create a scoped command account for a state or local government area.
+                  </p>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                  <select
-                    value={newRole}
-                    onChange={(e) => setNewRole(e.target.value as 'STATE_ICT' | 'LGA_ICT')}
-                    className="bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-2 text-xs"
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <FormField id="new-officer-name" label="Officer full name" required>
+                    <Input
+                      id="new-officer-name"
+                      type="text"
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      placeholder="e.g. Amina Bello"
+                      autoComplete="name"
+                      aria-required="true"
+                    />
+                  </FormField>
+                  <FormField id="new-officer-email" label="Official email" required>
+                    <Input
+                      id="new-officer-email"
+                      type="email"
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      placeholder="officer@pupulse.demo"
+                      autoComplete="email"
+                      aria-required="true"
+                    />
+                  </FormField>
+                  <FormField
+                    id="new-officer-password"
+                    label="Temporary password"
+                    hint="At least 6 characters."
+                    required
                   >
-                    {isSuper && <option value="STATE_ICT">State ICT Officer</option>}
-                    <option value="LGA_ICT">LGA ICT Officer</option>
-                  </select>
-                  <select
-                    value={newState}
-                    disabled={Boolean(adminUser.assigned_state)}
-                    onChange={(e) => {
-                      setNewState(e.target.value);
-                      setNewLga('');
-                    }}
-                    className="bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-2 text-xs disabled:opacity-60"
-                  >
-                    <option value="">Assign State...</option>
-                    {states.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                  {newRole === 'LGA_ICT' && (
-                    <select
-                      value={newLga}
-                      disabled={!newState}
-                      onChange={(e) => setNewLga(e.target.value)}
-                      className="bg-[#F4F6F8] border border-slate-200 rounded-lg px-3 py-2 text-xs disabled:opacity-60"
+                    <Input
+                      id="new-officer-password"
+                      type="password"
+                      value={newPass}
+                      onChange={(e) => setNewPass(e.target.value)}
+                      placeholder="Enter a temporary password"
+                      autoComplete="new-password"
+                      aria-required="true"
+                      aria-describedby={getFieldDescribedBy('new-officer-password', {
+                        hint: true,
+                      })}
+                    />
+                  </FormField>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <FormField id="new-officer-role" label="Officer role" required>
+                    <Select
+                      id="new-officer-role"
+                      value={newRole}
+                      onChange={(e) => setNewRole(e.target.value as 'STATE_ICT' | 'LGA_ICT')}
+                      aria-required="true"
                     >
-                      <option value="">Assign LGA...</option>
-                      {newAdminLgas.map((l) => (
-                        <option key={l} value={l}>{l}</option>
+                      {isSuper && <option value="STATE_ICT">State ICT Officer</option>}
+                      <option value="LGA_ICT">LGA ICT Officer</option>
+                    </Select>
+                  </FormField>
+                  <FormField id="new-officer-state" label="Assigned state" required>
+                    <Select
+                      id="new-officer-state"
+                      value={newState}
+                      disabled={Boolean(adminUser.assigned_state)}
+                      onChange={(e) => {
+                        setNewState(e.target.value);
+                        setNewLga('');
+                      }}
+                      aria-required="true"
+                    >
+                      <option value="">Assign state...</option>
+                      {states.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
                       ))}
-                    </select>
+                    </Select>
+                  </FormField>
+                  {newRole === 'LGA_ICT' && (
+                    <FormField id="new-officer-lga" label="Assigned LGA" required>
+                      <Select
+                        id="new-officer-lga"
+                        value={newLga}
+                        disabled={!newState}
+                        onChange={(e) => setNewLga(e.target.value)}
+                        aria-required="true"
+                      >
+                        <option value="">Assign LGA...</option>
+                        {newAdminLgas.map((l) => (
+                          <option key={l} value={l}>
+                            {l}
+                          </option>
+                        ))}
+                      </Select>
+                    </FormField>
                   )}
-                  <button
-                    type="submit"
-                    className="bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold py-2 rounded-lg"
-                  >
-                    Create Officer
-                  </button>
+                  <div className="flex items-end">
+                    <Button type="submit" className="w-full">
+                      Create Officer
+                    </Button>
+                  </div>
                 </div>
               </form>
 

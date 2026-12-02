@@ -306,6 +306,7 @@ export default function WardSupportDesk() {
               label="Ward Access Code"
               hint="Issued by INEC ICT for your ward."
               error={loginError}
+              required
             >
               <Input
                 id="ward-access-code"
@@ -315,6 +316,7 @@ export default function WardSupportDesk() {
                 placeholder="e.g. RAT-BENUE-A1B2"
                 className="font-mono"
                 aria-invalid={loginError ? true : undefined}
+                aria-required="true"
                 aria-describedby={getFieldDescribedBy('ward-access-code', {
                   hint: !loginError,
                   error: loginError,
@@ -636,7 +638,12 @@ export default function WardSupportDesk() {
                   </div>
 
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                    <FormField id="demo-sms-text" label="SMS text" className="min-w-0 flex-1">
+                    <FormField
+                      id="demo-sms-text"
+                      label="SMS text"
+                      className="min-w-0 flex-1"
+                      required
+                    >
                       <Input
                         id="demo-sms-text"
                         type="text"
@@ -644,11 +651,13 @@ export default function WardSupportDesk() {
                         onChange={(e) => setSmsInput(e.target.value)}
                         placeholder="Paste SMS copied from the Field App..."
                         className="font-mono"
+                        aria-required="true"
                       />
                     </FormField>
                     <Button
                       type="submit"
                       isLoading={savingSms}
+                      disabled={!smsInput.trim()}
                       className="w-full sm:w-auto"
                     >
                       {savingSms ? 'Verifying...' : 'Deliver'}
@@ -955,11 +964,12 @@ export default function WardSupportDesk() {
                   </p>
                 </div>
                 <form onSubmit={handleIssuePuCode} className="space-y-3">
-                  <FormField id="pu-code-select" label="Polling Unit">
+                  <FormField id="pu-code-select" label="Polling Unit" required>
                     <Select
                       id="pu-code-select"
                       value={selectedPuForCode}
                       onChange={(e) => setSelectedPuForCode(e.target.value)}
+                      aria-required="true"
                     >
                       <option value="">Select Polling Unit in {session.ward}...</option>
                       {wardPus.map((u) => (
@@ -969,7 +979,9 @@ export default function WardSupportDesk() {
                       ))}
                     </Select>
                   </FormField>
-                  <Button type="submit">Generate PU Access Code</Button>
+                  <Button type="submit" disabled={!selectedPuForCode}>
+                    Generate PU Access Code
+                  </Button>
                 </form>
                 {issuedCodeMsg && (
                   <Alert tone="success" heading="Access code issued">

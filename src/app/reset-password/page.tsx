@@ -3,7 +3,16 @@
 import React, { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { KeyRound, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
+import {
+  Alert,
+  Button,
+  buttonClasses,
+  Card,
+  FormField,
+  getFieldDescribedBy,
+  Input,
+} from '@/components/ui';
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -49,74 +58,92 @@ function ResetPasswordForm() {
     }
   }
 
+  const hasError = status === 'error';
+
   return (
-    <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-7 space-y-5">
-      <div className="flex items-center gap-2 text-emerald-400">
-        <KeyRound className="w-5 h-5" />
-        <span className="text-xs font-bold uppercase tracking-wider">PU-PULSE Account Recovery</span>
+    <Card className="w-full max-w-md space-y-5 p-6 sm:p-7">
+      <div className="flex items-center gap-2 text-brand">
+        <KeyRound className="h-5 w-5" aria-hidden="true" />
+        <span className="text-xs font-bold uppercase tracking-wider">
+          PU-Pulse Account Recovery
+        </span>
       </div>
-      <h1 className="text-xl font-bold text-white">Set New Password</h1>
+
+      <div>
+        <h1 className="text-xl font-bold text-ink">Set New Password</h1>
+        <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
+          Choose a new password for your PU-Pulse account.
+        </p>
+      </div>
 
       {status === 'done' ? (
         <div className="space-y-4">
-          <div className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs p-3.5 rounded-xl flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <Alert tone="success" heading="Password updated">
             {message}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Link
-              href="/admin"
-              className="text-center bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2.5 rounded-lg"
-            >
+          </Alert>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Link href="/admin" className={buttonClasses({ className: 'w-full' })}>
               Admin Login
             </Link>
             <Link
               href="/field"
-              className="text-center bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2.5 rounded-lg"
+              className={buttonClasses({ variant: 'secondary', className: 'w-full' })}
             >
               Field / Training
             </Link>
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="New password (6+ characters)"
-            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-xs text-white"
-          />
-          <input
-            type="password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            placeholder="Confirm new password"
-            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-xs text-white"
-          />
-          {status === 'error' && (
-            <div className="text-xs text-rose-400 flex items-center gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              {message}
-            </div>
-          )}
-          <button
-            type="submit"
-            disabled={status === 'loading'}
-            className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold py-2.5 rounded-lg"
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <FormField
+            id="new-password"
+            label="New password"
+            hint="At least 6 characters."
+            required
           >
+            <Input
+              id="new-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter a new password"
+              autoComplete="new-password"
+              aria-invalid={hasError ? true : undefined}
+              aria-describedby={getFieldDescribedBy('new-password', { hint: !hasError })}
+            />
+          </FormField>
+
+          <FormField id="confirm-password" label="Confirm new password" required>
+            <Input
+              id="confirm-password"
+              type="password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              placeholder="Re-enter the new password"
+              autoComplete="new-password"
+              aria-invalid={hasError ? true : undefined}
+            />
+          </FormField>
+
+          {hasError && (
+            <Alert id="reset-password-error" tone="error">
+              {message}
+            </Alert>
+          )}
+
+          <Button type="submit" isLoading={status === 'loading'} className="w-full">
             {status === 'loading' ? 'Updating...' : 'Update Password'}
-          </button>
+          </Button>
         </form>
       )}
-    </div>
+    </Card>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <Suspense fallback={<div className="text-xs text-slate-400">Loading recovery form...</div>}>
+    <main className="flex min-h-screen items-center justify-center bg-canvas p-4 text-ink sm:p-6">
+      <Suspense fallback={<p className="text-sm text-ink-muted">Loading recovery form...</p>}>
         <ResetPasswordForm />
       </Suspense>
     </main>
