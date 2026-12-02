@@ -19,6 +19,7 @@ import {
   LogOut,
   ArrowLeft,
 } from 'lucide-react';
+import { Alert, Badge } from '@/components/ui';
 import { loadOfflineNeuralModel, neuralMatchManual } from '@/lib/neural-triage';
 import { CommandChannel, PollingUnit } from '@/lib/types';
 import {
@@ -591,68 +592,87 @@ export default function PuPulseFieldPage() {
 
   return (
     <main className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#F4F6F3] text-[#111827]">
-      <header className="shrink-0 bg-white border-b border-[#E2E8E4] px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded bg-[#14532D] text-white flex items-center justify-center font-bold text-xs">
-            PU
+      <header className="shrink-0 border-b border-line bg-surface px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-brand text-xs font-bold text-white">
+              PU
+            </div>
+            <div className="min-w-0">
+              <h1 className="break-words text-sm font-bold text-ink">{roleTitle}</h1>
+              <p className="text-xs text-ink-muted">{roleSubtitle}</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-sm font-bold text-[#111827]">{roleTitle}</h1>
-            <p className="text-[11px] text-slate-500">{roleSubtitle}</p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              role="status"
+              aria-live="polite"
+              tone={isOnline ? 'success' : 'warning'}
+              icon={isOnline ? Wifi : WifiOff}
+            >
+              {isOnline ? 'Online' : 'Offline'}
+            </Badge>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="flex items-center gap-1 rounded-control border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink-secondary hover:bg-surface-subtle"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Sign Out
+            </button>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-semibold border ${
-              isOnline
-                ? 'bg-[#E9EFEA] text-[#14532D] border-[#C5D6C8]'
-                : 'bg-amber-50 text-[#B45309] border-amber-200'
-            }`}
-          >
-            {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-            {isOnline ? 'Online' : 'Offline'}
-          </span>
-
-          <button
-            onClick={handleSignOut}
-            className="flex items-center gap-1 bg-white hover:bg-slate-50 text-xs font-semibold px-3 py-1.5 rounded-md border border-[#D1D9D3] text-slate-700"
-          >
-            <LogOut className="w-3.5 h-3.5" /> Sign Out
-          </button>
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-6 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="mx-auto grid w-full max-w-5xl grid-cols-1 items-start gap-6 px-4 pt-6 sm:px-6 lg:grid-cols-12">
         {/* LEFT COLUMN (7 cols) */}
         <div className="lg:col-span-7 space-y-5">
           {/* VOTER & TRAINEE: FULL CHAT INTERFACE (INPUT PINNED AT BOTTOM) */}
           {session!.role === 'voter' || session!.role === 'trainee' ? (
             <section className="bg-white border border-[#E2E8E4] rounded-xl flex flex-col h-[calc(100vh-120px)] shadow-sm overflow-hidden">
               {/* Chat Header */}
-              <div className="px-5 py-3.5 border-b border-[#E2E8E4] flex items-center justify-between bg-[#FAFBFA]">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#111827]">
-                  <HelpCircle className="w-4 h-4 text-[#14532D]" />
-                  {session!.role === 'voter'
-                    ? 'PU-Pulse Voter Assistant'
-                    : 'PU-Pulse Ad-Hoc Training Assistant'}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-subtle px-4 py-3 sm:px-5">
+                <div className="flex min-w-0 items-center gap-2 text-sm font-bold text-ink">
+                  <HelpCircle className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                  <span className="min-w-0 break-words">
+                    {session!.role === 'voter'
+                      ? 'PU-Pulse Voter Assistant'
+                      : 'PU-Pulse Ad-Hoc Training Assistant'}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setChatHistory([]);
-                    setAiAnswer('');
-                    setAskError('');
-                    setQuestionText('');
-                  }}
-                  className="text-xs font-semibold px-3 py-1.5 rounded-md bg-[#E9EFEA] hover:bg-[#DCE7DF] text-[#14532D] transition"
-                >
-                  + New Chat
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    role="status"
+                    aria-live="polite"
+                    tone={isOnline ? 'success' : 'warning'}
+                    icon={isOnline ? Wifi : WifiOff}
+                  >
+                    {isOnline ? 'Chat online' : 'Chat offline'}
+                  </Badge>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChatHistory([]);
+                      setAiAnswer('');
+                      setAskError('');
+                      setQuestionText('');
+                    }}
+                    className="rounded-control border border-brand-border bg-brand-tint px-3 py-1.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-border/60"
+                  >
+                    + New Chat
+                  </button>
+                </div>
               </div>
 
               {/* Scrollable Messages Area */}
-              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+                {!isOnline && (
+                  <Alert tone="warning" heading="You are offline">
+                    An internet connection is required for Voter Guide and Ad-Hoc Training.
+                    Existing messages remain visible.
+                  </Alert>
+                )}
                 {chatHistory.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-2">
                     <div className="w-10 h-10 rounded-full bg-[#E9EFEA] text-[#14532D] flex items-center justify-center font-bold text-sm">
@@ -676,7 +696,7 @@ export default function PuPulseFieldPage() {
                       className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                     >
                       <div
-                        className={`max-w-[85%] rounded-xl px-4 py-3 text-xs whitespace-pre-line leading-relaxed ${
+                        className={`max-w-[85%] break-words rounded-xl px-4 py-3 text-xs whitespace-pre-line leading-relaxed ${
                           msg.role === 'user'
                             ? 'bg-[#14532D] text-white'
                             : 'bg-[#F4F6F3] text-slate-800 border border-[#E2E8E4]'
@@ -724,7 +744,7 @@ export default function PuPulseFieldPage() {
                     }
                   }}
                   placeholder="Type your question and press Enter..."
-                  className="flex-1 bg-[#F4F6F3] border border-[#D1D9D3] rounded-lg px-3.5 py-2.5 text-sm text-[#111827] placeholder-slate-400 resize-none focus:outline-none focus:border-[#14532D]"
+                  className="min-w-0 flex-1 resize-none rounded-control border border-line-strong bg-surface-muted px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none"
                 />
                 <button
                   type="submit"

@@ -14,7 +14,10 @@ import {
   KeyRound,
   HelpCircle,
   LogOut,
+  Clock,
+  Cpu,
 } from 'lucide-react';
+import { Badge, Button, type BadgeTone } from '@/components/ui';
 import { loadOfflineNeuralModel, neuralMatchManual } from '@/lib/neural-triage';
 import { CommandChannel, PollingUnit } from '@/lib/types';
 import {
@@ -32,6 +35,25 @@ const GATEWAY_NUMBER = '+2348000002027';
 
 interface OfficerSession {
   pu_id: string;
+}
+
+function severityTone(severity: string): BadgeTone {
+  const value = severity.trim().toLowerCase();
+  if (value === 'critical' || value === 'high') return 'danger';
+  if (value === 'medium') return 'warning';
+  if (value === 'low') return 'info';
+  return 'neutral';
+}
+
+function severityLabel(severity: string) {
+  return severity.charAt(0).toUpperCase() + severity.slice(1).toLowerCase();
+}
+
+function channelTone(channel: string): BadgeTone {
+  if (channel === 'SELF_RESOLVE') return 'success';
+  if (channel === 'RATECH') return 'info';
+  if (channel === 'SPO') return 'warning';
+  return 'neutral';
 }
 
 export default function ElectionDayOfficerPage() {
@@ -297,6 +319,10 @@ export default function ElectionDayOfficerPage() {
       g.category.toLowerCase().includes(guideSearch.toLowerCase())
   );
 
+  const unsyncedCount = outbox.filter((item) => !item.synced).length;
+  const outboxTone: BadgeTone =
+    outbox.length === 0 ? 'neutral' : unsyncedCount > 0 ? 'warning' : 'success';
+
   /* ---------------- 1. POLLING UNIT ACTIVATION GATE ---------------- */
   if (!session) {
     return (
@@ -310,6 +336,21 @@ export default function ElectionDayOfficerPage() {
             <p className="text-xs text-slate-500 mt-1">
               Select your location and enter the PU Access Code issued by your Ward RATECH. Works 100% offline once loaded.
             </p>
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-3 flex flex-wrap items-center gap-2"
+            >
+              <Badge
+                tone={isOnline ? 'success' : 'warning'}
+                icon={isOnline ? Wifi : WifiOff}
+              >
+                {isOnline ? 'Online' : 'Offline'}
+              </Badge>
+              <Badge tone={aiReady ? 'success' : 'warning'} icon={Cpu}>
+                {aiReady ? 'Offline AI ready' : 'Offline AI not ready'}
+              </Badge>
+            </div>
           </div>
 
           <form onSubmit={handleOfficerEnter} className="space-y-3">
@@ -414,45 +455,62 @@ export default function ElectionDayOfficerPage() {
   /* ---------------- 2. ELECTION DAY OFFICER WORKSPACE ---------------- */
   return (
     <main className="min-h-screen bg-[#F4F6F3] text-[#111827] pb-12">
-      <header className="sticky top-0 z-20 bg-white border-b border-[#E2E8E4] px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded bg-[#14532D] text-white flex items-center justify-center font-bold text-xs">
-            PU
+      <header className="sticky top-0 z-20 border-b border-line bg-surface px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-brand text-xs font-bold text-white">
+              PU
+            </div>
+            <div className="min-w-0">
+              <h1 className="break-words text-sm font-bold text-ink">
+                PU-Pulse Election Day ({session.pu_id})
+              </h1>
+              <p className="text-xs text-ink-muted">
+                {activePu
+                  ? `${activePu.state} → ${activePu.lga} → ${activePu.ward}`
+                  : 'Offline Polling Unit Companion'}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-sm font-bold text-[#111827]">
-              PU-Pulse Election Day ({session.pu_id})
-            </h1>
-            <p className="text-[11px] text-slate-500">
-              {activePu
-                ? `${activePu.state} → ${activePu.lga} → ${activePu.ward}`
-                : 'Offline Polling Unit Companion'}
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-wrap items-center gap-2"
+            >
+              <Badge
+                tone={isOnline ? 'success' : 'warning'}
+                icon={isOnline ? Wifi : WifiOff}
+              >
+                {isOnline ? 'Online' : 'Offline • SMS ready'}
+              </Badge>
+              <Badge tone={aiReady ? 'success' : 'warning'} icon={Cpu}>
+                {aiReady ? 'Offline AI ready' : 'Offline AI not ready'}
+              </Badge>
+              <Badge
+                tone={outboxTone}
+                icon={Send}
+                title={
+                  outbox.length === 0
+                    ? 'No saved SMS'
+                    : unsyncedCount > 0
+                    ? `${unsyncedCount} of ${outbox.length} saved SMS waiting to sync`
+                    : `All ${outbox.length} saved SMS synced`
+                }
+              >
+                Outbox: {outbox.length}
+              </Badge>
+            </div>
+
+            <Button type="button" variant="secondary" size="sm" onClick={handleSignOut}>
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Exit PU
+            </Button>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-semibold border ${
-              isOnline
-                ? 'bg-[#E9EFEA] text-[#14532D] border-[#C5D6C8]'
-                : 'bg-amber-50 text-[#B45309] border-amber-200'
-            }`}
-          >
-            {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-            {isOnline ? 'Online' : 'Offline (2G SMS Ready)'}
-          </span>
-
-          <button
-            onClick={handleSignOut}
-            className="flex items-center gap-1 bg-white hover:bg-slate-50 text-xs font-semibold px-3 py-1.5 rounded-md border border-[#D1D9D3] text-slate-700"
-          >
-            <LogOut className="w-3.5 h-3.5" /> Exit PU
-          </button>
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-6 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="mx-auto grid w-full max-w-5xl grid-cols-1 items-start gap-6 px-4 pt-6 sm:px-6 lg:grid-cols-12">
         {/* LEFT COLUMN (7 cols) */}
         <div className="lg:col-span-7 space-y-5">
           <section className="bg-white border border-[#E2E8E4] rounded-xl p-5 space-y-3 shadow-sm">
@@ -489,35 +547,41 @@ export default function ElectionDayOfficerPage() {
           {result && (
             <section className="bg-white border border-[#14532D] rounded-xl p-5 space-y-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase px-2.5 py-1 rounded bg-[#E9EFEA] text-[#14532D]">
+                <Badge tone={channelTone(result.channel)}>
                   {result.channel === 'SELF_RESOLVE'
                     ? 'Handle On-Site (No SMS Needed)'
                     : `Escalate to: ${result.channel}`}
-                </span>
-                <span className="text-xs text-slate-500">
-                  Urgency: <strong className="text-[#B45309]">{result.severity}</strong>
-                </span>
+                </Badge>
+                <Badge tone={severityTone(result.severity)}>
+                  Urgency: {severityLabel(result.severity)}
+                </Badge>
               </div>
 
               {result.label === 'needs_review' && (
-                <div className="bg-amber-50 border border-amber-200 rounded-md p-3 space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B45309]">
-                    <AlertTriangle className="w-4 h-4" />
+                <div className="space-y-2 rounded-control border border-warning-border bg-warning-bg p-3">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-warning">
+                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
                     Choose who should handle this:
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
                       onClick={() => handleReport('RATECH')}
-                      className="bg-white hover:bg-slate-50 text-xs font-semibold py-2 rounded border border-slate-300"
+                      className="w-full"
                     >
                       Send to RATECH (BVAS Tech)
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
                       onClick={() => handleReport('SPO')}
-                      className="bg-white hover:bg-slate-50 text-xs font-semibold py-2 rounded border border-slate-300"
+                      className="w-full"
                     >
                       Send to SPO (Materials / Conduct)
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -604,31 +668,52 @@ export default function ElectionDayOfficerPage() {
           </section>
 
           {outbox.length > 0 && (
-            <section className="bg-white border border-[#E2E8E4] rounded-xl p-5 space-y-3 shadow-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#111827]">
-                  Saved SMS Outbox ({outbox.length})
-                </span>
-                <button
+            <section className="space-y-3 rounded-card border border-line bg-surface p-card shadow-card">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-bold text-ink">
+                    Saved SMS Outbox ({outbox.length})
+                  </h2>
+                  <Badge
+                    tone={outboxTone}
+                    icon={unsyncedCount > 0 ? Clock : CheckCircle2}
+                  >
+                    {unsyncedCount > 0 ? `${unsyncedCount} waiting` : 'All synced'}
+                  </Badge>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={syncOutbox}
                   disabled={!isOnline}
-                  className="flex items-center gap-1 text-xs font-semibold text-[#14532D] disabled:text-slate-400"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" /> Sync Now
-                </button>
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Sync Now
+                </Button>
               </div>
-              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+              <div className="max-h-48 space-y-2 overflow-y-auto pr-1" aria-live="polite">
                 {outbox.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between text-xs bg-[#F4F6F3] px-3 py-2 rounded border border-[#E2E8E4]"
+                    className="min-w-0 rounded-control border border-line bg-surface-subtle px-3 py-2"
                   >
-                    <span className="font-mono text-[#111827] truncate max-w-[75%]">
-                      {item.channel} • {item.issue_code}
-                    </span>
-                    <span className={item.synced ? 'text-[#14532D] font-semibold' : 'text-[#B45309]'}>
-                      {item.synced ? <CheckCircle2 className="w-3.5 h-3.5 inline" /> : 'Saved'}
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 break-all font-mono text-xs font-semibold text-ink">
+                        {item.channel} • {item.issue_code}
+                      </span>
+                      <Badge
+                        tone={item.synced ? 'success' : 'warning'}
+                        icon={item.synced ? CheckCircle2 : Clock}
+                        className="shrink-0"
+                        title={
+                          item.synced
+                            ? 'Synced to the ward desk'
+                            : 'Saved on this device until synced'
+                        }
+                      >
+                        {item.synced ? 'Synced' : 'Saved'}
+                      </Badge>
+                    </div>
                   </div>
                 ))}
               </div>

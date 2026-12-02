@@ -83,16 +83,29 @@ three pre-existing dashboard findings noted in Phase 0 (`set-state-in-effect` ×
 containers: mobile grids are single-column, the desktop table is hidden below `lg`, long
 content wraps, and resolution controls stack full-width.
 
-## Phase 4 — Field and Election Day status visibility
+## Phase 4 — Field and Election Day status visibility ✅
 
-- [ ] `/field`: consistent connectivity badge with icon + text; expose existing model
+- [x] `/field`: consistent connectivity badge with icon + text; expose existing model
       readiness only if it is meaningful to the voter/trainee chat.
-- [ ] `/election-day`: connectivity, offline-model readiness, signed-SMS outbox count, and
+- [x] `/election-day`: connectivity, offline-model readiness, signed-SMS outbox count, and
       per-item synced/saved state as consistent status badges.
-- [ ] Place status indicators predictably (header + relevant panel) and keep them readable
+- [x] Place status indicators predictably (header + relevant panel) and keep them readable
       on mobile.
-- [ ] Use only existing state (`isOnline`, `aiReady`, `outbox`, manual cache); do not alter
+- [x] Use only existing state (`isOnline`, `aiReady`, `outbox`, manual cache); do not alter
       detection, model loading, queueing, or sync logic.
+
+Delivered: shared badges now show connectivity in the `/field` header and chat panel, with an
+offline notice in the chat when applicable. `/election-day` shows connectivity, offline
+model readiness, and outbox count in the sticky header; its activation gate shows connectivity
+and model readiness; the saved outbox panel shows the waiting count and per-item
+Saved/Synced badges. Long status groups wrap on mobile, channel/severity badges replace the
+old raw status text, and outbox rows wrap instead of clipping.
+
+Phase 4 verification: `npx tsc --noEmit` passed; `/field` and `/election-day` returned HTTP
+200; compiled CSS contains the new status/outbox utilities. Targeted ESLint reports only the
+pre-existing `set-state-in-effect` findings in both pages and the pre-existing unused-symbol
+warnings in `/field`; no new findings. The diff contains no fetch, localStorage, model-loading,
+triage, queueing, or sync changes.
 
 ## Phase 5 — Forms and interaction states
 
