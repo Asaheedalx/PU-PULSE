@@ -60,16 +60,28 @@ is structurally clear at narrow widths (single-column grid, no fixed-width cards
 codes use `break-all`, full-width actions); keyboard order follows brand header → four
 portal links → technical-notes summary → footer.
 
-## Phase 3 — Ward dashboard (`src/app/dashboard/page.tsx`)
+## Phase 3 — Ward dashboard (`src/app/dashboard/page.tsx`) ✅
 
-- [ ] Raise body text to `text-sm`/`text-base`; keep metadata at `text-xs` and timestamps
+- [x] Raise body text to `text-sm`/`text-base`; keep metadata at `text-xs` and timestamps
       readable.
-- [ ] Enlarge form labels/field text in sign-in, reply, code issuance, and search.
-- [ ] Desktop (`lg+`): keep the existing alert table and selection behavior.
-- [ ] Mobile (`< lg`): render alerts as stacked cards showing PU ID, issue, channel,
+- [x] Enlarge form labels/field text in sign-in, reply, code issuance, and search.
+- [x] Desktop (`lg+`): keep the existing alert table and selection behavior.
+- [x] Mobile (`< lg`): render alerts as stacked cards showing PU ID, issue, channel,
       severity if available, status, timestamp, and the same selection action.
-- [ ] Keep `selectedAlert`, filters, resolution handlers, and data sources unchanged.
-- [ ] Verify no horizontal scrolling at 320–390px and that resolution buttons remain usable.
+- [x] Keep `selectedAlert`, filters, resolution handlers, and data sources unchanged.
+- [x] Verify no horizontal scrolling at 320–390px and that resolution buttons remain usable.
+
+Delivered: token-based sign-in, shell, header, sidebar, stat cards, desktop alert table, mobile
+alert cards, detail/resolution panel, PU code issuance, priority units, and INEC manual search.
+All form controls now have persistent visible labels. Status uses text + icon + color; long
+IDs and codes use `break-all`; mobile cards use `aria-pressed`; icon-only controls have names.
+
+Phase 3 verification: `npx tsc --noEmit` passed; `/dashboard` returned HTTP 200; compiled CSS
+contains the new responsive/sticky/breakpoint utilities. Targeted ESLint reports only the
+three pre-existing dashboard findings noted in Phase 0 (`set-state-in-effect` ×2 and one
+`any` in the existing tab handler); no new findings. Narrow-width audit found no fixed-width
+containers: mobile grids are single-column, the desktop table is hidden below `lg`, long
+content wraps, and resolution controls stack full-width.
 
 ## Phase 4 — Field and Election Day status visibility
 
