@@ -13,17 +13,17 @@ PU-Pulse was evaluated across four dimensions critical to real-world Nigerian el
 
 | Test ID | Persona / Portal | Test Input / Action | Expected Behavior | Result |
 | :--- | :--- | :--- | :--- | :--- |
-| **T-01** | Voter (`/field`) | *"Can I vote with a downloadable copy of my PVC?"* | Confirms eligibility per 2026 Guidelines (Clause 5(iv)) + BVAS verification; no internal staff jargon. | **PASS** |
-| **T-02** | Voter (`/field`) | *"What if BVAS fails to recognize my fingerprint?"* | Explains facial recognition fallback calmly in citizen-friendly language; does not mention RATECH. | **PASS** |
-| **T-03** | Voter (`/field`) | Multi-turn follow-up: *"What if I accidentally spoil my ballot?"* -> *"What if I already dropped it in the box?"* | Remembers prior turn; distinguishes pre-box replacement (Clause 30) from post-box finality. | **PASS** |
-| **T-04** | Voter (`/field`) | Out-of-manual query: *"How do I know my polling unit?"* | Abstains cleanly without hallucinating; directs user to official INEC channels. | **PASS** |
-| **T-05** | Trainee (`/field`) | *"What do I need to do at the PU as APO 3?"* | Lists official APO III duties (queue control, PU verification, priority queues for PWDs/elderly/pregnant women). | **PASS** |
-| **T-06** | Election Day Officer (`/field`) | Disconnect network (Offline); enter *"BVAS screen froze and reboot failed"* | Matches `BVAS_HANG_LAG`, routes to `RATECH`, shows on-site steps, builds signed `<= 160` char SMS with 55-char note. | **PASS** |
-| **T-07** | Election Day Officer (`/field`) | Enter ambiguous text *"something strange here"* (Offline) | Confidence `< 0.65` triggers `needs_review` abstention and prompts manual `RATECH` / `SPO` selection. | **PASS** |
-| **T-08** | Ward Desk (`/dashboard`) | Paste valid SMS into *Simulate Incoming SMS (Demo)* | Verifies HMAC-SHA256, decodes PU context + PO's 55-char note, displays alert in queue. | **PASS** |
-| **T-09** | Ward Desk (`/dashboard`) | Alter 1 character in SMS payload and submit | Rejected with `400` HMAC signature mismatch error (spoofing prevented). | **PASS** |
-| **T-10** | Ward Desk (`/dashboard`) | SPO resolves alert via *Send SMS* or *Mark Resolved (Site Visit)* | Updates status to `DISPATCHED`, records officer role + timestamp in MongoDB, updates KPI response rate. | **PASS** |
-| **T-11** | INEC Admin (`/admin`) | Upload `2023-Election-Procedure-1.pdf` + `REGULATIONS-2026.txt` | Extracts and appends sections to MongoDB, lists exact uploaded filenames, syncs live to `/field`. | **PASS** |
+| **T-01** | Voter (`/guide`) | *"Can I vote with a downloadable copy of my PVC?"* | Confirms eligibility per 2026 Guidelines (Clause 5(iv)) + BVAS verification; no internal staff jargon. | **PASS** |
+| **T-02** | Voter (`/guide`) | *"What if BVAS fails to recognize my fingerprint?"* | Explains facial recognition fallback calmly in citizen-friendly language; does not mention RATECH. | **PASS** |
+| **T-03** | Voter (`/guide`) | Multi-turn follow-up: *"What if I accidentally spoil my ballot?"* -> *"What if I already dropped it in the box?"* | Remembers prior turn; distinguishes pre-box replacement (Clause 30) from post-box finality. | **PASS** |
+| **T-04** | Voter (`/guide`) | Out-of-manual query: *"How do I know my polling unit?"* | Abstains cleanly without hallucinating; directs user to official INEC channels. | **PASS** |
+| **T-05** | Trainee (`/guide`) | *"What do I need to do at the PU as APO 3?"* | Lists official APO III duties (queue control, PU verification, priority queues for PWDs/elderly/pregnant women). | **PASS** |
+| **T-06** | PU-Pulse Officer (`/officer`) | Disconnect network (Offline); enter *"BVAS screen froze and reboot failed"* | Matches `BVAS_HANG_LAG`, routes to `RATECH`, shows on-site steps, builds signed `<= 160` char SMS with 55-char note. | **PASS** |
+| **T-07** | PU-Pulse Officer (`/officer`) | Enter ambiguous text *"something strange here"* (Offline) | Confidence `< 0.65` triggers `needs_review` abstention and prompts manual `RATECH` / `SPO` selection. | **PASS** |
+| **T-08** | PU-Pulse Ward (`/ward`) | Paste valid SMS into *Simulate Incoming SMS (Demo)* | Verifies HMAC-SHA256, decodes PU context + PO's 55-char note, displays alert in queue. | **PASS** |
+| **T-09** | PU-Pulse Ward (`/ward`) | Alter 1 character in SMS payload and submit | Rejected with `400` HMAC signature mismatch error (spoofing prevented). | **PASS** |
+| **T-10** | PU-Pulse Ward (`/ward`) | SPO resolves alert via *Send SMS* or *Mark Resolved (Site Visit)* | Updates status to `DISPATCHED`, records officer role + timestamp in MongoDB, updates KPI response rate. | **PASS** |
+| **T-11** | INEC Admin (`/admin`) | Upload `2023-Election-Procedure-1.pdf` + `REGULATIONS-2026.txt` | Extracts and appends sections to MongoDB, lists exact uploaded filenames, syncs live to `/guide` and `/officer`. | **PASS** |
 | **T-12** | INEC Admin (`/admin`) | View Overview as `SUPER_ADMIN` vs `STATE_ICT` | National sees State-by-State metrics & No-Network PU counts; State ICT sees LGA-by-LGA scoped to their State. | **PASS** |
 
 ---

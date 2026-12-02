@@ -22,6 +22,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { PollingUnit } from '@/lib/types';
+import { PuPulseLogo } from '@/components/pu-pulse-logo';
 import {
   Alert,
   Button,
@@ -78,6 +79,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   CSV_UPLOAD_PUS: 'Polling Units Register Uploaded',
   ADMIN_CREATED: 'ICT Officer Account Created',
   CODE_GENERATED: 'Access Code Issued',
+  CODE_REVOKED: 'Access Code Revoked',
   CODE_ACTIVATED: 'Polling Unit Activated',
 };
 
@@ -311,6 +313,7 @@ export default function AdminPortalPage() {
       'MANUAL_UPDATED',
       'CSV_UPLOAD_PUS',
       'ADMIN_CREATED',
+      'CODE_REVOKED',
     ]);
     return logs
       .filter((l) => allowed.has(l.action))
@@ -322,6 +325,8 @@ export default function AdminPortalPage() {
         cleanDetails:
           l.action === 'MANUAL_UPDATED'
             ? `Uploaded file: ${l.target_id}`
+            : l.action === 'ALERT_CLAIMED_DISPATCHED'
+            ? `Response logged for alert #${l.target_id.slice(-6)}`
             : l.action === 'SMS_INGESTED'
             ? l.details
                 .replace('-> RATECH (MANUAL_TECH)', 'requested RATECH technical support')
@@ -361,7 +366,7 @@ export default function AdminPortalPage() {
         return;
       }
       if (data.user.role === 'TRAINEE' || data.user.role === 'VOTER') {
-        setAuthErr('This is a public Voter/Training account. Please sign in on the PU-Pulse Field App.');
+        setAuthErr('This is a public Voter/Training account. Please sign in on PU-Pulse Guide.');
         return;
       }
       setAdminUser(data.user);
@@ -396,15 +401,18 @@ export default function AdminPortalPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-canvas p-4 text-ink sm:p-6">
         <Card className="w-full max-w-md space-y-5 p-6 sm:p-7">
-          <div className="flex items-center gap-2 text-brand">
-            <Lock className="h-5 w-5" aria-hidden="true" />
-            <span className="text-xs font-bold uppercase tracking-wider">
-              PU-Pulse Operations Portal
-            </span>
+          <div className="flex items-center gap-2.5">
+            <PuPulseLogo className="h-9 w-9 shrink-0 shadow-sm" />
+            <div className="flex items-center gap-1.5 text-brand">
+              <Lock className="h-4 w-4" aria-hidden="true" />
+              <span className="text-xs font-bold uppercase tracking-wider">
+                PU-Pulse Command
+              </span>
+            </div>
           </div>
           <div>
             <h1 className="text-xl font-bold text-ink">
-              {authView === 'login' ? 'PU-Pulse Operations Sign In' : 'Reset Password'}
+              {authView === 'login' ? 'PU-Pulse Command Sign In' : 'Reset Password'}
             </h1>
             <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
               {authView === 'login'
@@ -611,10 +619,8 @@ export default function AdminPortalPage() {
         <div>
           <div className="h-16 px-5 border-b border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#14532D] text-white flex items-center justify-center font-bold text-xs shadow">
-                PU
-              </div>
-              <span className="font-bold tracking-wide text-sm text-white">PU-PULSE</span>
+              <PuPulseLogo className="h-8 w-8 shrink-0 shadow-sm" />
+              <span className="font-bold tracking-wide text-sm text-white">PU-Pulse Command</span>
             </div>
             <button
               type="button"
@@ -1115,7 +1121,7 @@ export default function AdminPortalPage() {
                   Official INEC Regulations & Guidelines
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  Upload official INEC documents (.pdf or .txt). All uploaded files are automatically synced to Voter Guide, Ad-Hoc Training, and Field Apps.
+                  Upload official INEC documents (.pdf or .txt). All uploaded files are automatically synced to PU-Pulse Guide, PU-Pulse Officer, and PU-Pulse Ward.
                 </p>
               </div>
 
@@ -1150,9 +1156,12 @@ export default function AdminPortalPage() {
                       <FileText className="w-4 h-4 text-[#14532D] shrink-0" />
                       <span className="font-semibold text-[#111827] truncate">{f.fileName}</span>
                     </div>
-                    <span className="text-[11px] text-slate-500">
-                      Uploaded {f.uploadedAt} by {f.uploadedBy}
-                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-[11px] text-slate-500">
+                        Uploaded {f.uploadedAt} by {f.uploadedBy}
+                      </span>
+                      <span className="text-[11px] text-emerald-700 font-semibold">Active</span>
+                    </div>
                   </div>
                 ))}
 

@@ -38,6 +38,7 @@ import {
 } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { GuideItem } from '@/lib/offline-guide';
+import { PuPulseLogo } from '@/components/pu-pulse-logo';
 
 interface WardSession {
   role: 'RATECH' | 'SPO';
@@ -102,10 +103,12 @@ const QUICK_SMS_REPLIES = [
 ];
 
 function formatTime(iso?: string | null) {
-  if (!iso) return '--:--';
+  if (!iso) return '--';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '--:--';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (Number.isNaN(d.getTime())) return '--';
+  const datePart = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  const timePart = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${datePart}, ${timePart}`;
 }
 
 function severityTone(severity: string): BadgeTone {
@@ -189,7 +192,17 @@ export default function WardSupportDesk() {
   }
 
   useEffect(() => {
-    if (session) loadData();
+    if (!session) return;
+    loadData();
+    const timer = setInterval(() => {
+      fetch('/v1/alerts')
+        .then((r) => r.json())
+        .then((aRes) => {
+          if (Array.isArray(aRes.alerts)) setAlerts(aRes.alerts);
+        })
+        .catch(() => {});
+    }, 5000);
+    return () => clearInterval(timer);
   }, [session]);
 
   const visibleAlerts = useMemo(() => {
@@ -251,7 +264,7 @@ export default function WardSupportDesk() {
       }
       const role = data.activation.role;
       if (role !== 'RATECH' && role !== 'SPO') {
-        setLoginError('This code is for a Polling Unit Officer. Please use the Field App.');
+        setLoginError('This code is for a Polling Unit Officer. Please use PU-Pulse Officer.');
         return;
       }
       const nextSession: WardSession = {
@@ -287,11 +300,14 @@ export default function WardSupportDesk() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-canvas-command p-4 text-ink sm:p-6">
         <Card className="w-full max-w-md space-y-5 p-6 sm:p-7">
-          <div className="flex items-center gap-2 text-brand">
-            <Lock className="h-5 w-5" aria-hidden="true" />
-            <span className="text-xs font-bold uppercase tracking-wider">
-              PU-Pulse Ward Support Desk
-            </span>
+          <div className="flex items-center gap-2.5">
+            <PuPulseLogo className="h-9 w-9 shrink-0 shadow-sm" />
+            <div className="flex items-center gap-1.5 text-brand">
+              <Lock className="h-4 w-4" aria-hidden="true" />
+              <span className="text-xs font-bold uppercase tracking-wider">
+                PU-Pulse Ward • Support Desk
+              </span>
+            </div>
           </div>
           <div>
             <h1 className="text-xl font-bold text-ink">RATECH &amp; SPO Sign In</h1>
@@ -493,10 +509,8 @@ export default function WardSupportDesk() {
         <div>
           <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-control bg-brand text-xs font-bold text-white shadow-sm">
-                PU
-              </div>
-              <span className="text-sm font-bold tracking-wide text-white">PU-PULSE</span>
+              <PuPulseLogo className="h-8 w-8 shrink-0 shadow-sm" />
+              <span className="text-sm font-bold tracking-wide text-white">PU-Pulse Ward</span>
             </div>
             <button
               type="button"
@@ -623,8 +637,8 @@ export default function WardSupportDesk() {
                     <div className="min-w-0">
                       <h2 className="text-sm font-bold text-ink">Demo SMS simulator</h2>
                       <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                        Paste an SMS from the Field App. In live deployment, SMS arrives
-                        automatically.
+                        Paste an SMS from PU-Pulse Officer. Live 2G SMS alerts also appear here
+                        automatically every 5 seconds.
                       </p>
                     </div>
                     <button
@@ -649,7 +663,7 @@ export default function WardSupportDesk() {
                         type="text"
                         value={smsInput}
                         onChange={(e) => setSmsInput(e.target.value)}
-                        placeholder="Paste SMS copied from the Field App..."
+                        placeholder="Paste SMS copied from PU-Pulse Officer..."
                         className="font-mono"
                         aria-required="true"
                       />
@@ -693,8 +707,8 @@ export default function WardSupportDesk() {
                   </Card>
                 </section>
 
-                <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                  <Card className="min-w-0 overflow-hidden lg:col-span-7">
+                <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+                  <Card className="flex min-w-0 flex-col overflow-hidden lg:col-span-7 lg:h-[calc(100vh-14.5rem)]">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-card py-3.5">
                       <h2 className="text-base font-bold text-ink">
                         {session.role === 'SPO'
@@ -776,11 +790,11 @@ export default function WardSupportDesk() {
                     </div>
 
                     {/* Desktop: existing alert table */}
-                    <TableContainer className="hidden lg:block">
+                    <TableContainer className="hidden min-h-0 flex-1 overflow-y-auto lg:block">
                       <Table className="min-w-[720px]" aria-label="Ward field alerts">
                         <TableHead>
                           <TableRow className="hover:bg-transparent">
-                            <TableHeaderCell>Time</TableHeaderCell>
+                            <TableHeaderCell>Date &amp; Time</TableHeaderCell>
                             <TableHeaderCell>Unit</TableHeaderCell>
                             <TableHeaderCell>Reported Problem</TableHeaderCell>
                             <TableHeaderCell>Desk</TableHeaderCell>
@@ -837,7 +851,7 @@ export default function WardSupportDesk() {
                   </Card>
 
                   {/* RIGHT DETAIL & 2-WAY RESOLUTION PANEL */}
-                  <Card className="min-w-0 p-card lg:col-span-5">
+                  <Card className="min-w-0 p-card lg:col-span-5 lg:h-[calc(100vh-14.5rem)] lg:overflow-y-auto">
                     {selectedAlert ? (
                       <div className="space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">

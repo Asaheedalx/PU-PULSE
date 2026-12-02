@@ -44,7 +44,16 @@ export async function POST(req: NextRequest) {
     await user.save();
 
     await logAudit('AUTH', 'PASSWORD_RESET_COMPLETED', user.email, 'Password updated via reset token');
-    return NextResponse.json({ status: 'ok', message: 'Password updated successfully.' }, { status: 200 });
+    const isAdmin = ['SUPER_ADMIN', 'STATE_ICT', 'LGA_ICT'].includes(String(user.role || ''));
+    return NextResponse.json(
+      {
+        status: 'ok',
+        message: 'Password updated successfully.',
+        redirect_to: isAdmin ? '/admin' : '/guide',
+        portal_label: isAdmin ? 'Sign In to Operations Portal' : 'Continue to Sign In',
+      },
+      { status: 200 }
+    );
   } catch {
     return NextResponse.json(
       { error: { code: 'RESET_ERROR', message: 'Failed to reset password.' } },

@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
 
     const roleLabel = safeRole === 'TRAINEE' ? 'Ad-Hoc Staff Training' : 'Voter Guide';
     try {
-      await sendWelcomeEmail(email, username, roleLabel, `${appUrl}/field`);
+      await sendWelcomeEmail(email, username, roleLabel, `${appUrl}/guide`);
     } catch (mailErr) {
       console.error('Welcome email failed:', mailErr);
     }

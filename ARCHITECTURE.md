@@ -33,7 +33,7 @@ Nigeria's electoral environment presents a stark connectivity divide: urban Poll
                     | HTTPS (Online)                       ^ 2G GSM SMS (Offline)
                     v                                      | (HMAC-SHA256 Signed)
 +--------------------------------------+   +-----------------------------------+
-|     WARD SUPPORT DESK (/dashboard)   |   |    FIELD & PUBLIC APP (/field)    |
+|     PU-PULSE WARD (/ward)            |   |    OFFICER (/officer) & /guide    |
 |  Roles: RATECH | SPO                 |   |  Progressive Web App (PWA)        |
 |  - RATECH: BVAS/Tech alerts + issues |   |  1. Voter Guide (Online, Email)   |
 |    Ward-scoped PU Access Codes       |   |  2. Ad-Hoc Training (Online)      |
@@ -53,10 +53,10 @@ PU-Pulse enforces strict separation of concerns so citizens never encounter inte
 
 | Portal | Route | Target Users | Authentication | Offline Support |
 | :--- | :--- | :--- | :--- | :--- |
-| **Voter Guide** | `/field` | Nigerian Citizens | Email Sign-In / Sign-Up | Online-Only (Conversational AI) |
-| **Ad-Hoc Training** | `/field` | Prospective POs & APOs | Email Sign-In / Sign-Up | Online-Only (Conversational AI) |
-| **Election Day Officer** | `/field?mode=election` | Assigned Presiding Officers | PU Access Code + State/LGA/Ward/PU | **100% Offline + 2G SMS** |
-| **Ward Support Desk** | `/dashboard` | RATECH & SPO | Ward Access Code | Online (SMS Gateway Connected) |
+| **PU-Pulse Guide (Voter)** | `/guide` | Nigerian Citizens | Email Sign-In / Sign-Up | Online-Only (Conversational AI) |
+| **PU-Pulse Guide (Training)** | `/guide` | Prospective POs & APOs | Email Sign-In / Sign-Up | Online-Only (Conversational AI) |
+| **PU-Pulse Officer** | `/officer` | Assigned Presiding Officers | PU Access Code + State/LGA/Ward/PU | **100% Offline + 2G SMS** |
+| **PU-Pulse Ward** | `/ward` | RATECH & SPO | Ward Access Code | Online (SMS Gateway Connected) |
 | **INEC Operations Portal** | `/admin` | National, State & LGA ICT | Official Email + Password | Online (Command & Ingestion) |
 
 ---
@@ -69,7 +69,7 @@ PU-Pulse enforces strict separation of concerns so citizens never encounter inte
 | `/v1/manual` | `GET`, `POST` | Serves live INEC manual sections; parses uploaded `.pdf`/`.txt`/`.md`/`.json` files via `unpdf`. |
 | `/v1/polling-units` | `GET`, `POST` | Returns Polling Unit directory; ingests Polling Unit `.csv` registers. |
 | `/v1/sms/ingest` | `POST` | Verifies HMAC-SHA256 signature on incoming 2G SMS packets, decodes fields, and stores alerts. |
-| `/v1/alerts` | `GET` | Retrieves verified field alerts for `/dashboard` and `/admin` analytics. |
+| `/v1/alerts` | `GET` | Retrieves verified field alerts for `/ward` and `/admin` analytics. |
 | `/v1/alerts/[id]/claim` | `PATCH` | Logs officer resolution (SMS Reply or Site Visit Completed) with UTC timestamp. |
 | `/v1/field/activate` | `POST` | Validates PU or Ward Access Codes against MongoDB. |
 | `/v1/logistics/predict` | `GET` | Runs the weighted delay-risk model to rank hard-to-reach Polling Units. |

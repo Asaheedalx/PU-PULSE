@@ -4,17 +4,17 @@
 
 ## Core Capabilities
 
-1. **Voter Education & Ad-Hoc Staff Training (`/field` — Online Interactive AI)**
+1. **PU-Pulse Guide — Voter Education & Ad-Hoc Staff Training (`/guide` — Online Interactive AI)**
    - Role-separated, email-authenticated chat assistants powered by Gemini (`gemini-3.5-flash-lite`) and **strictly grounded** in official INEC manuals uploaded by INEC ICT.
    - Adapts tone and framing by role: citizens receive clear voting guidance (hours, PVC/downloadable copy rules, BVAS facial fallback, spoilt ballot replacement), while trainees receive official PO/APO procedural duties.
    - Strict abstention guardrail: if a rule is not in the uploaded manual, PU-Pulse refuses to invent electoral law.
 
-2. **Election Day Polling Unit Companion (`/field` — 100% Offline + 2G SMS)**
+2. **PU-Pulse Officer — Election Day Polling Unit Companion (`/officer` — 100% Offline + 2G SMS)**
    - Gated behind a **Polling Unit Access Code** (issued by the Ward RATECH) plus cascading **State → LGA → Ward → Polling Unit** selection.
    - Runs **100% offline** in zero-network areas using browser-cached neural embeddings (`all-MiniLM-L6-v2` via `@huggingface/transformers`) and deterministic INEC troubleshooting rules.
    - Generates **HMAC-SHA256 signed 160-character 2G SMS packets** containing the PU ID, channel (`RATECH` or `SPO`), urgency, issue code, and a 55-character plain-text officer note.
 
-3. **Ward Support Desk (`/dashboard` — RATECH & SPO)**
+3. **PU-Pulse Ward — Ward Support Desk (`/ward` — RATECH & SPO)**
    - **RATECH Desk:** Receives verified BVAS/technical alerts and issues Ward-scoped PU Access Codes.
    - **SPO Desk:** Supervises the entire Ward with visibility into both SPO operational alerts and Ward RATECH technical alerts.
    - **Two-Way Resolution:** Officers can resolve alerts via **Quick SMS Reply** (remote fix) or **1-Click Site Visit Completed**, with timestamps logged to MongoDB.
@@ -44,8 +44,9 @@ npm run dev
 ```
 
 Open in your browser:
-- **Public / Field App (PWA):** `http://localhost:8000/field`
-- **Ward Support Desk (RATECH & SPO):** `http://localhost:8000/dashboard`
+- **PU-Pulse Guide (Voter & Training PWA):** `http://localhost:8000/guide`
+- **PU-Pulse Officer (Offline Election-Day PWA):** `http://localhost:8000/officer`
+- **PU-Pulse Ward (RATECH & SPO):** `http://localhost:8000/ward`
 - **PU-Pulse Operations Portal:** `http://localhost:8000/admin` (Demo: `admin@pupulse.demo` / `Admin2027!`)
 
 ## Disclaimer

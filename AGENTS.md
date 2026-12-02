@@ -48,21 +48,21 @@ runtime, animation package, or state-management library for presentation work.
 | Route | Type | Responsibility |
 | :--- | :--- | :--- |
 | `/` | Server component | Public evaluation hub that introduces PU-Pulse and links to the four portals. |
-| `/field` | Client component | Public Voter Guide and Ad-Hoc Staff Training. Email sign-in/registration, multi-turn AI chat grounded in uploaded INEC manuals. Online-only by design. |
-| `/election-day` | Client component | Dedicated Election Day Officer companion. PU Access Code or State → LGA → Ward → PU activation, offline neural triage, deterministic steps, signed 160-character 2G SMS builder, local outbox. |
-| `/dashboard` | Client component | Ward Support Desk for RATECH and SPO. Ward-code/demo sign-in, alert queue, alert resolution (SMS reply or site visit), PU code issuance, hard-to-reach units, manual reference. |
+| `/guide` | Client component | Public Voter Guide and Ad-Hoc Staff Training. Email sign-in/registration, multi-turn AI chat grounded in uploaded INEC manuals. Online-only by design. |
+| `/officer` | Client component | Dedicated Election Day Officer companion. PU Access Code or State → LGA → Ward → PU activation, offline neural triage, deterministic steps, signed 160-character 2G SMS builder, local outbox. |
+| `/ward` | Client component | Ward Support Desk for RATECH and SPO. Ward-code/demo sign-in, alert queue, alert resolution (SMS reply or site visit), PU code issuance, hard-to-reach units, manual reference. |
 | `/admin` | Client component | National/State/LGA ICT command portal. Role-scoped analytics, directory breakdown, officer management, CSV/manual uploads, activity log. |
 | `/reset-password` | Client component | Account recovery form using a reset token from email. |
 | `/v1/*` | Route handlers | Backend API. **Do not modify for UI work.** |
 
 Important route facts:
 
-- Election-day mode is **`/election-day`**, not `/field?mode=election`.
-  `/field` does not read a `mode` query parameter. Do not invent or redirect routes.
-- `/field` contains an unreachable legacy officer branch and officer variables. Leave
+- Election-day mode is **`/officer`**, not `/field?mode=election`.
+  `/guide` does not read a `mode` query parameter. Do not invent or redirect routes.
+- `/guide` contains an unreachable legacy officer branch and officer variables. Leave
   that logic alone unless a presentation-only cleanup is explicitly requested; the live
-  officer experience is `/election-day`.
-- Public landing links must keep pointing to `/field`, `/election-day`, `/dashboard`,
+  officer experience is `/officer`.
+- Public landing links must keep pointing to `/guide`, `/officer`, `/ward`,
   and `/admin`.
 
 ## 4. Architectural and state conventions
@@ -80,18 +80,18 @@ Important route facts:
 
 | Key | Owner |
 | :--- | :--- |
-| `pupulse_field_session_v1` | `/field` voter/trainee session |
-| `pupulse_election_day_session_v1` | `/election-day` officer session |
-| `populse_ward_officer_v1` | `/dashboard` RATECH/SPO session (note the spelling: `populse`) |
+| `pupulse_field_session_v1` | `/guide` voter/trainee session |
+| `pupulse_election_day_session_v1` | `/officer` officer session |
+| `populse_ward_officer_v1` | `/ward` RATECH/SPO session (note the spelling: `populse`) |
 | `populse_admin_user_v1` | `/admin` ICT session |
 | `pupulse_cached_pus_v1` | Offline Polling Unit cache |
 | `pupulse_cached_manual_v1` | Offline INEC manual cache |
 | `pupulse_offline_outbox_v1` | Offline SMS outbox |
 
-- `public/sw.js` caches `/field`, `/manifest.json`, and `/v1/polling-units`. Do not
+- `public/sw.js` caches `/guide`, `/manifest.json`, and `/v1/polling-units`. Do not
   change cache names, precache lists, fetch strategy, or service-worker registration.
 - Offline detection uses `navigator.onLine` plus `online`/`offline` listeners in
-  `/field` and `/election-day`. Do not replace it or simulate connectivity.
+  `/guide` and `/officer`. Do not replace it or simulate connectivity.
 - AI readiness comes from `loadOfflineNeuralModel()` in `src/lib/neural-triage.ts`.
   Display the existing readiness state; do not alter model loading, scoring, thresholds,
   or fallbacks.
@@ -141,11 +141,11 @@ Design-system rules for new work:
 - No page should cause horizontal scrolling at 320–390px widths. Contain wide tables,
   long SMS payloads, emails, and file names with `min-w-0`, `break-words`, or scroll
   containers scoped to the table.
-- `/dashboard` and `/admin` use fixed shells (`h-screen overflow-hidden` + scrolling
+- `/ward` and `/admin` use fixed shells (`h-screen overflow-hidden` + scrolling
   `<main>`). Preserve that shell behavior and the mobile sidebar drawer.
-- `/field` chat uses a viewport-height panel; verify it still works with mobile browser
+- `/guide` chat uses a viewport-height panel; verify it still works with mobile browser
   chrome and with the on-screen keyboard.
-- `/election-day` is a scrolling document; keep its sticky header usable on small screens.
+- `/officer` is a scrolling document; keep its sticky header usable on small screens.
 - Desktop tables must remain intact where wide screens support them; mobile alert cards
   are an additional presentation, not a replacement for the desktop table.
 - Touch targets should be at least ~44px where practical, especially action buttons and
@@ -205,8 +205,8 @@ Notes:
   portal effects). Do not introduce new findings; do not “fix” unrelated backend lint.
 - A Phase 0 production-build attempt exceeded a 5-minute local timeout. Re-run with a
   generous timeout in Phase 6.
-- There is no automated test suite. Manually verify `/`, `/field`, `/election-day`,
-  `/dashboard`, `/admin`, and `/reset-password` at desktop and mobile widths.
+- There is no automated test suite. Manually verify `/`, `/guide`, `/officer`,
+  `/ward`, `/admin`, and `/reset-password` at desktop and mobile widths.
 - Before finishing a phase: re-read the diff, confirm no logic/API changes, run the type
   check and targeted lint, and summarize verification.
 
@@ -220,8 +220,8 @@ Notes:
 - Heavy reliance on `text-xs` (10–12px) for operational content in dashboard/admin.
 - Zero `<label>` elements across the app; all 21 inputs rely on placeholders.
 - Zero `aria-label`s; several icon-only buttons (refresh, close drawer, send) lack names.
-- `/dashboard` alert table is horizontally cramped on phones; no mobile card view.
+- `/ward` alert table is horizontally cramped on phones; no mobile card view.
 - Status indicators are limited and inconsistently placed; AI/offline/queued state is
-  not surfaced consistently between `/field` and `/election-day`.
+  not surfaced consistently between `/guide` and `/officer`.
 - `/reset-password` uses a dark standalone theme that does not match the light portals.
 - Landing page leads with hackathon/evaluation framing rather than portal selection.

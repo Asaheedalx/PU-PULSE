@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,18 +14,31 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'PU-PULSE | Offline Electoral Field Copilot',
-  description: 'Offline-first INEC Polling Unit troubleshooting & 2G SMS escalation system.',
+  title: 'PU-Pulse | Polling Unit Pulse',
+  description:
+    'Independent #AI4Elections prototype for voter guidance, ad-hoc training, offline polling-unit triage, and 2G SMS ward escalation.',
   manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'PU-Pulse',
+  },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export const viewport: Viewport = {
+  themeColor: '#14532D',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-canvas text-ink font-sans">{children}</body>
+      <body className="min-h-full flex flex-col bg-canvas text-ink font-sans">
+        {children}
+        <PwaInstallBanner />
+      </body>
     </html>
   );
 }

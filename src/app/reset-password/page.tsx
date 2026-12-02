@@ -22,6 +22,8 @@ function ResetPasswordForm() {
   const [confirm, setConfirm] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
+  const [redirectTo, setRedirectTo] = useState('/guide');
+  const [portalLabel, setPortalLabel] = useState('Continue to Sign In');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,6 +54,8 @@ function ResetPasswordForm() {
     if (res.ok) {
       setStatus('done');
       setMessage(data.message || 'Password updated successfully.');
+      if (typeof data.redirect_to === 'string') setRedirectTo(data.redirect_to);
+      if (typeof data.portal_label === 'string') setPortalLabel(data.portal_label);
     } else {
       setStatus('error');
       setMessage(data?.error?.message || 'Reset failed.');
@@ -81,17 +85,9 @@ function ResetPasswordForm() {
           <Alert tone="success" heading="Password updated">
             {message}
           </Alert>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Link href="/admin" className={buttonClasses({ className: 'w-full' })}>
-              Admin Login
-            </Link>
-            <Link
-              href="/field"
-              className={buttonClasses({ variant: 'secondary', className: 'w-full' })}
-            >
-              Field / Training
-            </Link>
-          </div>
+          <Link href={redirectTo} className={buttonClasses({ className: 'w-full' })}>
+            {portalLabel}
+          </Link>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">

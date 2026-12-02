@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   Copy,
-  RefreshCw,
   Lock,
   KeyRound,
   HelpCircle,
@@ -17,7 +16,20 @@ import {
   Clock,
   Cpu,
 } from 'lucide-react';
-import { Alert, Badge, Button, buttonClasses, Card, FormField, getFieldDescribedBy, Input, Select, Textarea, type BadgeTone } from '@/components/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  buttonClasses,
+  Card,
+  FormField,
+  getFieldDescribedBy,
+  Input,
+  Select,
+  Textarea,
+  type BadgeTone,
+} from '@/components/ui';
+import { PuPulseLogo } from '@/components/pu-pulse-logo';
 import { loadOfflineNeuralModel, neuralMatchManual } from '@/lib/neural-triage';
 import { CommandChannel, PollingUnit } from '@/lib/types';
 import {
@@ -31,10 +43,25 @@ const PU_CACHE_KEY = 'pupulse_cached_pus_v1';
 const MANUAL_CACHE_KEY = 'pupulse_cached_manual_v1';
 const OUTBOX_KEY = 'pupulse_offline_outbox_v1';
 const ELECTION_SESSION_KEY = 'pupulse_election_day_session_v1';
-const GATEWAY_NUMBER = '+2348000002027';
+const GATEWAY_STORAGE_KEY = 'pupulse_sms_gateway_v1';
+const DEFAULT_GATEWAY_NUMBER =
+  process.env.NEXT_PUBLIC_SMS_GATEWAY_NUMBER || '+2348000002027';
 
 interface OfficerSession {
   pu_id: string;
+}
+
+type OutboxDraft = OfflineTriageOutput & {
+  saved_at?: string;
+};
+
+function formatDraftDateTime(iso?: string) {
+  if (!iso) return 'Saved earlier';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Saved earlier';
+  const datePart = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  const timePart = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${datePart}, ${timePart}`;
 }
 
 function severityTone(severity: string): BadgeTone {
@@ -73,9 +100,11 @@ export default function ElectionDayOfficerPage() {
   const [aiAnswer, setAiAnswer] = useState('');
   const [askError, setAskError] = useState('');
   const [result, setResult] = useState<OfflineTriageOutput | null>(null);
-  const [outbox, setOutbox] = useState<OfflineTriageOutput[]>([]);
+  const [outbox, setOutbox] = useState<OutboxDraft[]>([]);
   const [guideSearch, setGuideSearch] = useState('');
   const [copied, setCopied] = useState(false);
+  const [gatewayNumber, setGatewayNumber] = useState(DEFAULT_GATEWAY_NUMBER);
+  const [editingGateway, setEditingGateway] = useState(false);
 
   const [aiReady, setAiReady] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
@@ -90,6 +119,15 @@ export default function ElectionDayOfficerPage() {
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    if (navigator.storage?.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+
+    const savedGateway = localStorage.getItem(GATEWAY_STORAGE_KEY);
+    if (savedGateway && savedGateway.trim()) {
+      setGatewayNumber(savedGateway.trim());
     }
 
     const savedSession = localStorage.getItem(ELECTION_SESSION_KEY);
@@ -197,6 +235,12 @@ export default function ElectionDayOfficerPage() {
     localStorage.removeItem(ELECTION_SESSION_KEY);
   }
 
+  function removeDraft(id: string) {
+    const updated = outbox.filter((item) => item.id !== id);
+    setOutbox(updated);
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify(updated));
+  }
+
   async function handleOfficerEnter(e: React.FormEvent) {
     e.preventDefault();
     setOfficerError('');
@@ -282,7 +326,8 @@ export default function ElectionDayOfficerPage() {
       setResult(output);
 
       if (output.channel !== 'SELF_RESOLVE') {
-        const updatedOutbox = [output, ...outbox];
+        const draft: OutboxDraft = { ...output, saved_at: new Date().toISOString() };
+        const updatedOutbox = [draft, ...outbox];
         setOutbox(updatedOutbox);
         localStorage.setItem(OUTBOX_KEY, JSON.stringify(updatedOutbox));
       }
@@ -291,48 +336,29 @@ export default function ElectionDayOfficerPage() {
     }
   }
 
-  async function syncOutbox() {
-    if (!isOnline || !session?.pu_id) return;
-    const updated = [...outbox];
-    for (let i = 0; i < updated.length; i++) {
-      if (!updated[i].synced) {
-        try {
-          const res = await fetch('/v1/triage', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              text: `[SYNCED] ${updated[i].issue_code}: ${updated[i].explanation}`,
-              pu_id: session.pu_id,
-            }),
-          });
-          if (res.ok) updated[i] = { ...updated[i], synced: true };
-        } catch {}
-      }
-    }
-    setOutbox(updated);
-    localStorage.setItem(OUTBOX_KEY, JSON.stringify(updated));
-  }
-
   const filteredGuide = manualItems.filter(
     (g) =>
       g.title.toLowerCase().includes(guideSearch.toLowerCase()) ||
       g.category.toLowerCase().includes(guideSearch.toLowerCase())
   );
 
-  const unsyncedCount = outbox.filter((item) => !item.synced).length;
-  const outboxTone: BadgeTone =
-    outbox.length === 0 ? 'neutral' : unsyncedCount > 0 ? 'warning' : 'success';
+  const outboxTone: BadgeTone = outbox.length === 0 ? 'neutral' : 'info';
 
   /* ---------------- 1. POLLING UNIT ACTIVATION GATE ---------------- */
   if (!session) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-canvas p-4 text-ink sm:p-6">
         <Card className="w-full max-w-lg space-y-5 p-6 sm:p-7">
-          <div>
-            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand">
-              <Lock className="w-4 h-4" aria-hidden="true" /> PU-Pulse • Election Day Field Mode
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5">
+              <PuPulseLogo className="h-9 w-9 shrink-0 shadow-sm" />
+              <div>
+                <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-brand">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" /> PU-Pulse Officer • Offline Mode
+                </div>
+                <h1 className="text-lg font-bold text-ink">Connect Your Polling Unit</h1>
+              </div>
             </div>
-            <h1 className="mt-1 text-xl font-bold text-ink">Connect Your Polling Unit</h1>
             <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
               Select your location and enter the PU Access Code issued by your Ward RATECH. Works
               100% offline once loaded.
@@ -485,12 +511,10 @@ export default function ElectionDayOfficerPage() {
       <header className="sticky top-0 z-20 border-b border-line bg-surface px-4 py-3 sm:px-6">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-brand text-xs font-bold text-white">
-              PU
-            </div>
+            <PuPulseLogo className="h-8 w-8 shrink-0 shadow-sm" />
             <div className="min-w-0">
               <h1 className="break-words text-sm font-bold text-ink">
-                PU-Pulse Election Day ({session.pu_id})
+                PU-Pulse Officer ({session.pu_id})
               </h1>
               <p className="text-xs text-ink-muted">
                 {activePu
@@ -518,15 +542,9 @@ export default function ElectionDayOfficerPage() {
               <Badge
                 tone={outboxTone}
                 icon={Send}
-                title={
-                  outbox.length === 0
-                    ? 'No saved SMS'
-                    : unsyncedCount > 0
-                    ? `${unsyncedCount} of ${outbox.length} saved SMS waiting to sync`
-                    : `All ${outbox.length} saved SMS synced`
-                }
+                title="Prepared SMS drafts saved locally — send only if unresolved"
               >
-                Outbox: {outbox.length}
+                SMS Drafts: {outbox.length}
               </Badge>
             </div>
 
@@ -606,7 +624,7 @@ export default function ElectionDayOfficerPage() {
                       onClick={() => handleReport('RATECH')}
                       className="w-full"
                     >
-                      Send to RATECH (BVAS Tech)
+                      Prepare SMS for RATECH (BVAS Tech)
                     </Button>
                     <Button
                       type="button"
@@ -615,7 +633,7 @@ export default function ElectionDayOfficerPage() {
                       onClick={() => handleReport('SPO')}
                       className="w-full"
                     >
-                      Send to SPO (Materials / Conduct)
+                      Prepare SMS for SPO (Materials / Conduct)
                     </Button>
                   </div>
                 </div>
@@ -639,15 +657,47 @@ export default function ElectionDayOfficerPage() {
               {result.channel !== 'SELF_RESOLVE' && (
                 <div className="bg-[#F4F6F3] rounded-md p-3.5 border border-[#D1D9D3] space-y-2">
                   <div className="flex justify-between text-xs text-slate-600">
-                    <span className="font-semibold">Ready-to-Send Support SMS</span>
+                    <span className="font-semibold">
+                      Unresolved? Escalate via 2G SMS (Saved as Draft)
+                    </span>
                     <span className="font-mono">{result.sms_payload.length}/160 chars</span>
                   </div>
+                  <p className="text-[11px] text-slate-500">
+                    Try the steps above first. Only tap Open SMS App if the issue is still not
+                    fixed—nothing is sent automatically.
+                  </p>
                   <code className="block text-xs font-mono text-[#14532D] break-all bg-white border border-[#E2E8E4] p-2.5 rounded">
                     {result.sms_payload}
                   </code>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>
+                      Gateway: <strong className="font-mono text-ink">{gatewayNumber}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditingGateway((v) => !v)}
+                      className="font-semibold text-brand hover:underline"
+                    >
+                      {editingGateway ? 'Done' : 'Change test number'}
+                    </button>
+                  </div>
+                  {editingGateway && (
+                    <div className="flex gap-2">
+                      <Input
+                        type="tel"
+                        value={gatewayNumber}
+                        onChange={(e) => {
+                          setGatewayNumber(e.target.value);
+                          localStorage.setItem(GATEWAY_STORAGE_KEY, e.target.value.trim());
+                        }}
+                        placeholder="+2348012345678"
+                        className="font-mono text-xs"
+                      />
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <a
-                      href={`sms:${GATEWAY_NUMBER}?body=${encodeURIComponent(result.sms_payload)}`}
+                      href={`sms:${gatewayNumber}?body=${encodeURIComponent(result.sms_payload)}`}
                       className={buttonClasses({ size: 'sm', className: 'w-full' })}
                     >
                       <Send className="w-3.5 h-3.5" aria-hidden="true" /> Open SMS App
@@ -673,7 +723,7 @@ export default function ElectionDayOfficerPage() {
           )}
         </div>
 
-        {/* RIGHT COLUMN (5 cols): Officer Reference Guide + Saved SMS Outbox */}
+        {/* RIGHT COLUMN (5 cols): Officer Reference Guide + Manual SMS Drafts */}
         <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-5">
           <section className="bg-white border border-[#E2E8E4] rounded-xl p-5 space-y-3 shadow-sm">
             <div className="flex items-center gap-2 text-sm font-bold text-[#111827]">
@@ -711,51 +761,73 @@ export default function ElectionDayOfficerPage() {
           {outbox.length > 0 && (
             <section className="space-y-3 rounded-card border border-line bg-surface p-card shadow-card">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base font-bold text-ink">
-                    Saved SMS Outbox ({outbox.length})
-                  </h2>
-                  <Badge
-                    tone={outboxTone}
-                    icon={unsyncedCount > 0 ? Clock : CheckCircle2}
-                  >
-                    {unsyncedCount > 0 ? `${unsyncedCount} waiting` : 'All synced'}
-                  </Badge>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={syncOutbox}
-                  disabled={!isOnline}
-                >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Sync Now
-                </Button>
+                <h2 className="text-base font-bold text-ink">
+                  Saved SMS Drafts ({outbox.length})
+                </h2>
+                <Badge tone="neutral" icon={Clock}>
+                  Manual 2G SMS only
+                </Badge>
               </div>
-              <div className="max-h-48 space-y-2 overflow-y-auto pr-1" aria-live="polite">
+              <p className="text-xs text-ink-muted">
+                Saved locally so you don&apos;t have to retype. Nothing is sent automatically—tap a
+                draft to send via SMS or dismiss if fixed on-site.
+              </p>
+              <div className="max-h-64 space-y-2 overflow-y-auto pr-1" aria-live="polite">
                 {outbox.map((item) => (
-                  <div
+                  <details
                     key={item.id}
                     className="min-w-0 rounded-control border border-line bg-surface-subtle px-3 py-2"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="min-w-0 break-all font-mono text-xs font-semibold text-ink">
-                        {item.channel} • {item.issue_code}
-                      </span>
-                      <Badge
-                        tone={item.synced ? 'success' : 'warning'}
-                        icon={item.synced ? CheckCircle2 : Clock}
-                        className="shrink-0"
-                        title={
-                          item.synced
-                            ? 'Synced to the ward desk'
-                            : 'Saved on this device until synced'
-                        }
-                      >
-                        {item.synced ? 'Synced' : 'Saved'}
+                    <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="block break-all font-mono text-xs font-semibold text-ink">
+                          {item.channel} • {item.issue_code}
+                        </span>
+                        <span className="text-[11px] text-ink-muted">
+                          {formatDraftDateTime(item.saved_at)}
+                        </span>
+                      </div>
+                      <Badge tone="neutral" className="shrink-0">
+                        Draft
                       </Badge>
+                    </summary>
+                    <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
+                      <code className="block break-all rounded border border-line bg-white p-2 font-mono text-[11px] text-brand">
+                        {item.sms_payload}
+                      </code>
+                      <div className="grid grid-cols-2 gap-2">
+                        <a
+                          href={`sms:${gatewayNumber}?body=${encodeURIComponent(item.sms_payload)}`}
+                          className={buttonClasses({ size: 'sm', className: 'w-full' })}
+                        >
+                          <Send className="h-3 w-3" aria-hidden="true" /> Open SMS App
+                        </a>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="w-full"
+                          onClick={() => {
+                            navigator.clipboard.writeText(item.sms_payload);
+                            setCopied(true);
+                            setTimeout(() => setCopied(false), 2000);
+                          }}
+                        >
+                          <Copy className="h-3 w-3" aria-hidden="true" /> Copy SMS
+                        </Button>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs text-ink-muted"
+                        onClick={() => removeDraft(item.id)}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Resolved On-Site (Remove Draft)
+                      </Button>
                     </div>
-                  </div>
+                  </details>
                 ))}
               </div>
             </section>
