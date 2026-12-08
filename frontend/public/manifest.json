@@ -1,0 +1,18 @@
+{
+  "name": "PO-Pulse Field Copilot",
+  "short_name": "PO-Pulse",
+  "description": "Offline-first polling unit troubleshooting and signed 2G SMS escalation.",
+  "start_url": "/field",
+  "display": "standalone",
+  "background_color": "#eef1ec",
+  "theme_color": "#15171a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
