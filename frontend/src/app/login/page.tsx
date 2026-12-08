@@ -32,7 +32,41 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotMsg, setForgotMsg] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
   const demoMode = isDemoMode();
+
+  async function handleForgotPassword() {
+    if (!email.trim()) {
+      setError('Enter your email address first to request a password reset.');
+      return;
+    }
+    setError('');
+    setForgotMsg('');
+    setForgotLoading(true);
+    try {
+      const res = await fetch('/v1/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.error?.message || data?.error || 'Could not initiate password reset.');
+      } else {
+        setForgotMsg(
+          data.reset_url
+            ? `Reset link ready: ${data.reset_url}`
+            : data.message || 'If that email is registered, a password reset link has been sent.'
+        );
+      }
+    } catch {
+      setError('Network error requesting password reset.');
+    } finally {
+      setForgotLoading(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -118,6 +152,40 @@ export default function LoginPage() {
             <button type="submit" disabled={loading} className="btn btn-block btn-green">
               {loading ? 'Signing in…' : 'Sign in'}
             </button>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
+              <button
+                type="button"
+                className="link"
+                style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer' }}
+                onClick={() => setForgotOpen((v) => !v)}
+              >
+                Forgot password?
+              </button>
+              <Link href="/reset-password" className="link">
+                Have a reset token?
+              </Link>
+            </div>
+
+            {forgotOpen && (
+              <div className="callout callout-info" style={{ display: 'grid', gap: 8, fontSize: 13 }}>
+                <span>Send a password reset link to the email entered above.</span>
+                <button
+                  type="button"
+                  disabled={forgotLoading}
+                  onClick={handleForgotPassword}
+                  className="btn btn-outline btn-sm"
+                >
+                  {forgotLoading ? 'Sending reset link…' : 'Send reset link'}
+                </button>
+              </div>
+            )}
+
+            {forgotMsg && (
+              <div className="callout callout-info" role="status" style={{ fontSize: 13, wordBreak: 'break-all' }}>
+                {forgotMsg}
+              </div>
+            )}
           </form>
 
           {demoMode && (

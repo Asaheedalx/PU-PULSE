@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Send, Copy, RefreshCw } from 'lucide-react';
+import { Copy, MessageSquare, RefreshCw, Send, Sparkles, UserCheck } from 'lucide-react';
 import { Brand } from '@/components/Logo';
 import { CommandChannel, PollingUnit, SeverityLevel } from '@/lib/types';
 import {
+  GuideItem,
   OFFLINE_INEC_GUIDE,
   OfflineTriageOutput,
   runOfflineTriage,
 } from '@/lib/offline-guide';
+import { loadOfflineNeuralModel, neuralMatchManual } from '@/lib/neural-triage';
 import {
   getAuthHeaders,
   getOperationsEndpoint,
@@ -19,10 +21,20 @@ import {
 } from '@/lib/api-client';
 
 const PU_CACHE_KEY = 'populse_cached_pus_v1';
+const MANUAL_CACHE_KEY = 'pupulse_cached_manual_v1';
 const OUTBOX_KEY = 'populse_offline_outbox_v1';
 const LOCKED_PU_KEY = 'populse_locked_pu_v1';
+const FIELD_USER_KEY = 'pupulse_field_session_v1';
 const GATEWAY_NUMBER = '+2348000002027';
 
+const QUICK_VOTER_TOPICS = [
+  'What time does voting start and close?',
+  'Can I vote with a photocopy or downloadable copy of my PVC?',
+  'What happens if BVAS does not recognize my fingerprint?',
+  'How do I fold and cast my ballot paper properly?',
+  'Can I stay at the polling unit to watch the vote count?',
+  'What assistance is available for elderly or visually impaired voters?',
+];
 
 const SEV_LABEL: Record<SeverityLevel, string> = {
   LOW: 'Low',
@@ -30,6 +42,17 @@ const SEV_LABEL: Record<SeverityLevel, string> = {
   HIGH: 'High',
   CRITICAL: 'Critical',
 };
+
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+interface FieldAccount {
+  email: string;
+  name: string;
+  role: 'VOTER' | 'TRAINEE';
+}
 
 function sevClass(sev: SeverityLevel): string {
   if (sev === 'CRITICAL') return 'sev sev-critical';
@@ -43,21 +66,59 @@ function channelLabel(ch: CommandChannel): string {
   return ch;
 }
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (typeof err === 'string' && err.trim()) return err;
+  if (err && typeof err === 'object' && 'message' in err) {
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === 'string' && msg.trim()) return msg;
+  }
+  return fallback;
+}
+
 export default function FieldCopilotPage() {
   const [isOnline, setIsOnline] = useState<boolean>(true);
-  const [mode, setMode] = useState<'election' | 'training'>('election');
+  const [mode, setMode] = useState<'election' | 'training' | 'voter'>('election');
 
   const [pus, setPus] = useState<PollingUnit[]>([]);
+  const [manualItems, setManualItems] = useState<GuideItem[]>(OFFLINE_INEC_GUIDE);
+  const [neuralStatus, setNeuralStatus] = useState<string>('Offline keyword engine ready');
+
   const [lockedPuId, setLockedPuId] = useState<string | null>(null);
   const [activationCodeInput, setActivationCodeInput] = useState<string>('');
   const [activating, setActivating] = useState<boolean>(false);
   const [lockError, setLockError] = useState<string>('');
 
+  // Cascading State -> LGA -> Ward -> PU selector
+  const [showCascade, setShowCascade] = useState<boolean>(false);
+  const [selState, setSelState] = useState<string>('');
+  const [selLga, setSelLga] = useState<string>('');
+  const [selWard, setSelWard] = useState<string>('');
+  const [selPu, setSelPu] = useState<string>('');
+
+  // Triage + outbox state
   const [incidentText, setIncidentText] = useState<string>('');
   const [result, setResult] = useState<OfflineTriageOutput | null>(null);
+  const [aiOfficerNote, setAiOfficerNote] = useState<string>('');
   const [outbox, setOutbox] = useState<OfflineTriageOutput[]>([]);
   const [guideSearch, setGuideSearch] = useState<string>('');
   const [copied, setCopied] = useState<boolean>(false);
+
+  // Multi-turn AI Chat state (Voter & Training)
+  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState<string>('');
+  const [chatLoading, setChatLoading] = useState<boolean>(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Optional Voter / Trainee account state
+  const [account, setAccount] = useState<FieldAccount | null>(null);
+  const [authOpen, setAuthOpen] = useState<boolean>(false);
+  const [authTab, setAuthTab] = useState<'login' | 'register' | 'forgot'>('login');
+  const [authName, setAuthName] = useState<string>('');
+  const [authEmail, setAuthEmail] = useState<string>('');
+  const [authPassword, setAuthPassword] = useState<string>('');
+  const [authMsg, setAuthMsg] = useState<string>('');
+  const [authError, setAuthError] = useState<string>('');
+  const [authBusy, setAuthBusy] = useState<boolean>(false);
 
   useEffect(() => {
     setIsOnline(navigator.onLine);
@@ -82,6 +143,13 @@ export default function FieldCopilotPage() {
       }
     }
 
+    const savedAccount = localStorage.getItem(FIELD_USER_KEY);
+    if (savedAccount) {
+      try {
+        setAccount(JSON.parse(savedAccount));
+      } catch {}
+    }
+
     const savedOutbox = localStorage.getItem(OUTBOX_KEY);
     if (savedOutbox) {
       try {
@@ -96,6 +164,14 @@ export default function FieldCopilotPage() {
       } catch {}
     }
 
+    const cachedManual = localStorage.getItem(MANUAL_CACHE_KEY);
+    if (cachedManual) {
+      try {
+        const parsed = JSON.parse(cachedManual);
+        if (Array.isArray(parsed) && parsed.length > 0) setManualItems(parsed);
+      } catch {}
+    }
+
     fetch(getOperationsEndpoint('/polling-units'), { headers: getAuthHeaders() })
       .then((res) => res.json())
       .then((data) => {
@@ -106,11 +182,61 @@ export default function FieldCopilotPage() {
       })
       .catch(() => {});
 
+    fetch('/v1/manual')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.items) && data.items.length > 0) {
+          setManualItems(data.items);
+          localStorage.setItem(MANUAL_CACHE_KEY, JSON.stringify(data.items));
+        }
+      })
+      .catch(() => {});
+
+    // Preload on-device offline neural model in the background
+    loadOfflineNeuralModel((msg) => setNeuralStatus(msg)).catch(() => {
+      setNeuralStatus('Offline keyword engine active');
+    });
+
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatHistory, chatLoading]);
+
+  const states = useMemo(
+    () => Array.from(new Set(pus.map((u) => u.state))).sort(),
+    [pus]
+  );
+  const lgas = useMemo(
+    () =>
+      Array.from(new Set(pus.filter((u) => !selState || u.state === selState).map((u) => u.lga))).sort(),
+    [pus, selState]
+  );
+  const wards = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          pus
+            .filter((u) => (!selState || u.state === selState) && (!selLga || u.lga === selLga))
+            .map((u) => u.ward)
+        )
+      ).sort(),
+    [pus, selState, selLga]
+  );
+  const wardPus = useMemo(
+    () =>
+      pus.filter(
+        (u) =>
+          (!selState || u.state === selState) &&
+          (!selLga || u.lga === selLga) &&
+          (!selWard || u.ward === selWard)
+      ),
+    [pus, selState, selLga, selWard]
+  );
 
   const activePu =
     mode === 'election' && lockedPuId
@@ -122,11 +248,36 @@ export default function FieldCopilotPage() {
     setLockError('');
     const code = activationCodeInput.trim().toUpperCase();
     if (!code) {
-      setLockError('Enter your one-time Election Day activation code (e.g. PU-XXXX-XXXX).');
+      setLockError('Enter your one-time Election Day activation code (e.g. PU-DEMO-0002 or PU-SIM00002-2027).');
       return;
     }
     setActivating(true);
     try {
+      // First try Version B Next.js MongoDB activation endpoint
+      try {
+        const v1Res = await fetch('/v1/field/activate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        });
+        if (v1Res.ok) {
+          const v1Data = await v1Res.json();
+          const puId = v1Data?.polling_unit?.pu_id || v1Data?.activation?.scope_id;
+          if (puId) {
+            setLockedPuId(puId);
+            localStorage.setItem(LOCKED_PU_KEY, puId);
+            if (Array.isArray(v1Data.manual) && v1Data.manual.length > 0) {
+              setManualItems(v1Data.manual);
+              localStorage.setItem(MANUAL_CACHE_KEY, JSON.stringify(v1Data.manual));
+            }
+            setActivationCodeInput('');
+            return;
+          }
+        }
+      } catch {
+        // Fall through to Express / Demo mode activation
+      }
+
       const deviceId =
         typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 60) : 'field-pwa';
       const session = await redeemActivationCode(code, deviceId);
@@ -141,6 +292,13 @@ export default function FieldCopilotPage() {
     }
   }
 
+  function handleLockSelectedPu(puId: string) {
+    if (!puId) return;
+    setLockedPuId(puId);
+    localStorage.setItem(LOCKED_PU_KEY, puId);
+    setShowCascade(false);
+  }
+
   function handleDemoLock() {
     setLockedPuId('SIM-00002');
     localStorage.setItem(LOCKED_PU_KEY, 'SIM-00002');
@@ -153,7 +311,34 @@ export default function FieldCopilotPage() {
 
   async function handleTriage(manualOverride?: CommandChannel) {
     if (!incidentText.trim()) return;
-    const output = await runOfflineTriage(incidentText, activePu, manualOverride);
+    setAiOfficerNote('');
+    let output = await runOfflineTriage(incidentText, activePu, manualOverride);
+
+    // Blend on-device neural matching when keyword confidence is low
+    if (!manualOverride && output.confidence < 0.65) {
+      try {
+        const neural = await neuralMatchManual(incidentText, manualItems);
+        if (neural) {
+          output = {
+            ...output,
+            channel: neural.item.channel,
+            severity: neural.item.severity,
+            issue_code: neural.item.issue_code,
+            confidence: Math.max(output.confidence, Math.min(0.92, Number((neural.score + 0.25).toFixed(2)))),
+            label:
+              neural.item.channel === 'SELF_RESOLVE'
+                ? 'self_resolve_sop'
+                : `${neural.item.channel.toLowerCase()}_escalation`,
+            explanation: `Offline Neural AI matched "${neural.item.title}" (similarity ${(neural.score * 100).toFixed(0)}%).`,
+            self_fix_steps: neural.item.self_fix_steps,
+            benign_explanations: neural.item.benign_explanations,
+          };
+        }
+      } catch {
+        // Keep keyword triage result
+      }
+    }
+
     setResult(output);
 
     if (mode === 'election' && output.channel !== 'SELF_RESOLVE') {
@@ -161,6 +346,153 @@ export default function FieldCopilotPage() {
       setOutbox(updatedOutbox);
       localStorage.setItem(OUTBOX_KEY, JSON.stringify(updatedOutbox));
     }
+
+    // Optional online AI guidance enrichment
+    if (isOnline) {
+      fetch('/v1/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: incidentText,
+          role: mode === 'election' ? 'officer' : mode === 'voter' ? 'voter' : 'trainee',
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.answer) setAiOfficerNote(String(d.answer));
+        })
+        .catch(() => {});
+    }
+  }
+
+  async function handleSendChat(questionOverride?: string) {
+    const q = (questionOverride ?? chatInput).trim();
+    if (!q || chatLoading) return;
+    const nextHistory: ChatMessage[] = [...chatHistory, { role: 'user', text: q }];
+    setChatHistory(nextHistory);
+    setChatInput('');
+    setChatLoading(true);
+
+    try {
+      if (isOnline) {
+        const res = await fetch('/v1/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question: q,
+            role: mode === 'voter' ? 'voter' : 'trainee',
+            history: chatHistory.slice(-6),
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.answer) {
+          setChatHistory([...nextHistory, { role: 'assistant', text: String(data.answer) }]);
+          return;
+        }
+      }
+
+      // Offline / no-GEMINI_API_KEY fallback using on-device neural or keyword manual match
+      const neural = await neuralMatchManual(q, manualItems).catch(() => null);
+      if (neural) {
+        const stepsText = neural.item.self_fix_steps.map((s, i) => `${i + 1}. ${s}`).join('\n');
+        setChatHistory([
+          ...nextHistory,
+          {
+            role: 'assistant',
+            text: `[Offline Manual Match: ${neural.item.title}]\n${stepsText}`,
+          },
+        ]);
+      } else {
+        const fallback = await runOfflineTriage(q, null);
+        const stepsText = fallback.self_fix_steps.map((s, i) => `${i + 1}. ${s}`).join('\n');
+        setChatHistory([
+          ...nextHistory,
+          {
+            role: 'assistant',
+            text: `${fallback.explanation}\n${stepsText}`,
+          },
+        ]);
+      }
+    } catch {
+      setChatHistory([
+        ...nextHistory,
+        {
+          role: 'assistant',
+          text: 'Unable to reach AI assistant right now. Use the offline INEC manual on the right.',
+        },
+      ]);
+    } finally {
+      setChatLoading(false);
+    }
+  }
+
+  async function handleFieldAuthSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthError('');
+    setAuthMsg('');
+    setAuthBusy(true);
+    try {
+      if (authTab === 'forgot') {
+        const res = await fetch('/v1/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: authEmail.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setAuthError(extractErrorMessage(data?.error, 'Password reset failed.'));
+        } else {
+          setAuthMsg(data.reset_url ? `Reset link: ${data.reset_url}` : data.message || 'Reset email sent.');
+        }
+        return;
+      }
+
+      const endpoint = authTab === 'register' ? '/v1/auth/register' : '/v1/auth/login';
+      const payload =
+        authTab === 'register'
+          ? {
+              name: authName.trim() || 'Civic User',
+              email: authEmail.trim(),
+              password: authPassword,
+              role: mode === 'voter' ? 'VOTER' : 'TRAINEE',
+            }
+          : { email: authEmail.trim(), password: authPassword };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(extractErrorMessage(data?.error, 'Authentication failed.'));
+        return;
+      }
+      const nextAcc: FieldAccount = {
+        email: data.user?.email || authEmail.trim(),
+        name: data.user?.name || authName.trim() || 'Member',
+        role: data.user?.role === 'VOTER' ? 'VOTER' : 'TRAINEE',
+      };
+      setAccount(nextAcc);
+      localStorage.setItem(FIELD_USER_KEY, JSON.stringify(nextAcc));
+      setAuthOpen(false);
+      setAuthPassword('');
+    } catch {
+      setAuthError('Network error during authentication.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  function handleDemoFieldAccount(role: 'VOTER' | 'TRAINEE') {
+    const demo: FieldAccount = {
+      email: role === 'VOTER' ? 'voter@pupulse.demo' : 'trainee@pupulse.demo',
+      name: role === 'VOTER' ? 'Demo Voter' : 'Demo Ad-Hoc Trainee',
+      role,
+    };
+    setAccount(demo);
+    localStorage.setItem(FIELD_USER_KEY, JSON.stringify(demo));
+    setAuthOpen(false);
   }
 
   async function syncOutbox() {
@@ -185,11 +517,11 @@ export default function FieldCopilotPage() {
     localStorage.setItem(OUTBOX_KEY, JSON.stringify(updated));
   }
 
-  const filteredGuide = OFFLINE_INEC_GUIDE.filter(
+  const filteredGuide = manualItems.filter(
     (g) =>
       g.title.toLowerCase().includes(guideSearch.toLowerCase()) ||
       g.category.toLowerCase().includes(guideSearch.toLowerCase()) ||
-      g.signals.some((s) => s.phrase.includes(guideSearch.toLowerCase()))
+      g.signals.some((s) => s.phrase.toLowerCase().includes(guideSearch.toLowerCase()))
   );
 
   const pendingCount = outbox.filter((o) => !o.synced).length;
@@ -211,11 +543,19 @@ export default function FieldCopilotPage() {
               </>
             ) : (
               <>
-                <div className="f-pu">{mode === 'training' ? 'Training' : 'Not activated'}</div>
+                <div className="f-pu">
+                  {mode === 'voter'
+                    ? 'Voter guide'
+                    : mode === 'training'
+                    ? 'Ad-hoc training'
+                    : 'Not activated'}
+                </div>
                 <div className="f-sub">
-                  {mode === 'training'
-                    ? 'Practice with the offline INEC manual'
-                    : 'Enter your activation code to start'}
+                  {mode === 'voter'
+                    ? 'Public civic Q&A and voting-day procedures'
+                    : mode === 'training'
+                    ? 'Practice with AI Q&A and the offline INEC manual'
+                    : 'Enter your activation code or select a polling unit'}
                 </div>
               </>
             )}
@@ -242,7 +582,20 @@ export default function FieldCopilotPage() {
               >
                 Training
               </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'voter'}
+                onClick={() => {
+                  setMode('voter');
+                  setResult(null);
+                }}
+              >
+                Voter guide
+              </button>
             </div>
+            <Link href="/election-day" className="f-head-link">
+              Officer portal
+            </Link>
             <Link href="/dashboard" className="f-head-link">
               Ward desk
             </Link>
@@ -252,75 +605,413 @@ export default function FieldCopilotPage() {
 
       <div className={`f-conn ${isOnline ? 'on' : 'off'}`} role="status">
         <div className="f-conn-in">
-          <span>{isOnline ? 'Online' : 'Offline · SMS still works'}</span>
-          {mode === 'election' && (
+          <span>
+            {isOnline ? 'Online' : 'Offline · SMS still works'} · {neuralStatus}
+          </span>
+          {mode === 'election' ? (
             <span>
-              {pendingCount === 0
-                ? 'Outbox empty'
-                : `${pendingCount} waiting to sync`}
+              {pendingCount === 0 ? 'Outbox empty' : `${pendingCount} waiting to sync`}
             </span>
+          ) : account ? (
+            <span>
+              {account.name} ({account.role}){' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setAccount(null);
+                  localStorage.removeItem(FIELD_USER_KEY);
+                }}
+                style={{ background: 'none', border: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer', marginLeft: 6 }}
+              >
+                Sign out
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAuthOpen((v) => !v)}
+              style={{ background: 'none', border: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}
+            >
+              {authOpen ? 'Close account' : 'Optional sign in / register'}
+            </button>
           )}
         </div>
       </div>
 
       <div className="f-wrap">
         <div className="f-col">
-          {mode === 'training' ? (
+          {/* OPTIONAL VOTER / TRAINEE ACCOUNT CARD */}
+          {mode !== 'election' && authOpen && !account && (
             <section className="f-card">
-              <div className="f-card-body">
-                <h2 style={{ fontSize: 19, fontWeight: 700 }}>Training mode</h2>
-                <p>
-                  Ask about any procedure, such as signing ballots, PO and APO roles or voters
-                  without a PVC. Nothing is locked to a polling unit and no SMS is prepared.
+              <div className="f-card-head">
+                <h2>
+                  <UserCheck size={16} aria-hidden="true" style={{ display: 'inline', verticalAlign: -2 }} />{' '}
+                  {mode === 'voter' ? 'Voter' : 'Trainee'} account (optional)
+                </h2>
+                <div className="seg" role="group">
+                  {(['login', 'register', 'forgot'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={authTab === t}
+                      onClick={() => {
+                        setAuthTab(t);
+                        setAuthError('');
+                        setAuthMsg('');
+                      }}
+                      style={{ padding: '4px 8px', fontSize: 12 }}
+                    >
+                      {t === 'login' ? 'Sign in' : t === 'register' ? 'Register' : 'Forgot'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <form onSubmit={handleFieldAuthSubmit} className="f-card-body">
+                {authTab === 'register' && (
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="Full name"
+                    value={authName}
+                    onChange={(e) => setAuthName(e.target.value)}
+                    required
+                  />
+                )}
+                <input
+                  type="email"
+                  className="input"
+                  placeholder="Email address"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  required
+                />
+                {authTab !== 'forgot' && (
+                  <input
+                    type="password"
+                    className="input"
+                    placeholder="Password"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    required
+                  />
+                )}
+                {authError && <div className="callout callout-err">{authError}</div>}
+                {authMsg && <div className="callout callout-info" style={{ wordBreak: 'break-all' }}>{authMsg}</div>}
+                <div className="f-actions" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                  <button type="submit" disabled={authBusy} className="btn btn-green">
+                    {authBusy
+                      ? 'Working…'
+                      : authTab === 'login'
+                      ? 'Sign in'
+                      : authTab === 'register'
+                      ? 'Create account'
+                      : 'Send reset link'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDemoFieldAccount(mode === 'voter' ? 'VOTER' : 'TRAINEE')}
+                    className="btn btn-outline"
+                  >
+                    1-click Demo {mode === 'voter' ? 'Voter' : 'Trainee'}
+                  </button>
+                </div>
+                <p className="f-note">
+                  Have a reset token? <Link href="/reset-password" className="link">Reset password</Link>.
                 </p>
+              </form>
+            </section>
+          )}
+
+          {/* MODE-SPECIFIC TOP PANEL */}
+          {mode === 'voter' ? (
+            <section className="f-card">
+              <div className="f-card-head">
+                <h2>
+                  <MessageSquare size={17} aria-hidden="true" style={{ display: 'inline', verticalAlign: -3 }} />{' '}
+                  Voter Education AI Chat
+                </h2>
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm"
+                  onClick={() => setChatHistory([])}
+                >
+                  + New chat
+                </button>
+              </div>
+              <div className="f-card-body">
+                <p className="f-note" style={{ marginTop: 0 }}>
+                  Ask any question about voting hours, PVC rules, BVAS accreditation, or ballot
+                  procedures. Grounded strictly in INEC guidelines.
+                </p>
+                {chatHistory.length > 0 && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: 8,
+                      maxHeight: 300,
+                      overflowY: 'auto',
+                      padding: 10,
+                      border: '1px solid #c9cdd2',
+                      borderRadius: 6,
+                      background: '#fafbf9',
+                    }}
+                  >
+                    {chatHistory.map((m, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 6,
+                          fontSize: 14,
+                          whiteSpace: 'pre-wrap',
+                          background: m.role === 'user' ? '#14532d' : '#ffffff',
+                          color: m.role === 'user' ? '#ffffff' : '#15171a',
+                          border: m.role === 'user' ? 'none' : '1px solid #d7dbe0',
+                          justifySelf: m.role === 'user' ? 'end' : 'start',
+                          maxWidth: '92%',
+                        }}
+                      >
+                        {m.text}
+                      </div>
+                    ))}
+                    {chatLoading && <div className="f-note">Thinking…</div>}
+                    <div ref={chatEndRef} />
+                  </div>
+                )}
+                <div className="toolbar" style={{ flexWrap: 'nowrap' }}>
+                  <input
+                    type="text"
+                    className="input"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendChat();
+                      }
+                    }}
+                    placeholder="Ask a voter question (e.g. What time do polls close?)"
+                  />
+                  <button
+                    type="button"
+                    disabled={chatLoading || !chatInput.trim()}
+                    onClick={() => handleSendChat()}
+                    className="btn btn-green"
+                  >
+                    <Send size={16} aria-hidden="true" /> Ask
+                  </button>
+                </div>
+              </div>
+            </section>
+          ) : mode === 'training' ? (
+            <section className="f-card">
+              <div className="f-card-head">
+                <h2>
+                  <Sparkles size={17} aria-hidden="true" style={{ display: 'inline', verticalAlign: -3 }} />{' '}
+                  Ad-Hoc Staff Training AI Chat
+                </h2>
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm"
+                  onClick={() => setChatHistory([])}
+                >
+                  + New chat
+                </button>
+              </div>
+              <div className="f-card-body">
+                <p style={{ marginTop: 0 }}>
+                  Practice PO and APO procedures — signing ballots, Form EC8A reconciliation, BVAS
+                  fault handling, and voter conduct. Nothing is locked to a polling unit and no live
+                  SMS is sent.
+                </p>
+                {chatHistory.length > 0 && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: 8,
+                      maxHeight: 260,
+                      overflowY: 'auto',
+                      padding: 10,
+                      border: '1px solid #c9cdd2',
+                      borderRadius: 6,
+                      background: '#fafbf9',
+                    }}
+                  >
+                    {chatHistory.map((m, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 6,
+                          fontSize: 14,
+                          whiteSpace: 'pre-wrap',
+                          background: m.role === 'user' ? '#14532d' : '#ffffff',
+                          color: m.role === 'user' ? '#ffffff' : '#15171a',
+                          border: m.role === 'user' ? 'none' : '1px solid #d7dbe0',
+                          justifySelf: m.role === 'user' ? 'end' : 'start',
+                          maxWidth: '92%',
+                        }}
+                      >
+                        {m.text}
+                      </div>
+                    ))}
+                    {chatLoading && <div className="f-note">Thinking…</div>}
+                    <div ref={chatEndRef} />
+                  </div>
+                )}
+                <div className="toolbar" style={{ flexWrap: 'nowrap' }}>
+                  <input
+                    type="text"
+                    className="input"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendChat();
+                      }
+                    }}
+                    placeholder="Ask a training question (e.g. How do I fill Form EC40H?)"
+                  />
+                  <button
+                    type="button"
+                    disabled={chatLoading || !chatInput.trim()}
+                    onClick={() => handleSendChat()}
+                    className="btn btn-green"
+                  >
+                    <Send size={16} aria-hidden="true" /> Ask
+                  </button>
+                </div>
               </div>
             </section>
           ) : !lockedPuId ? (
             <section className="f-card">
               <div className="f-card-head">
                 <h2>Activate this phone</h2>
-              </div>
-              <form onSubmit={handleRedeemActivationCode} className="f-card-body">
-                <p>
-                  Enter the one-time code from your admin or ward supervisor. It locks this phone
-                  to your polling unit for election day.
-                </p>
-                <div>
-                  <label htmlFor="act-code" className="field-label">
-                    Activation code
-                  </label>
-                  <input
-                    id="act-code"
-                    type="text"
-                    value={activationCodeInput}
-                    onChange={(e) => setActivationCodeInput(e.target.value)}
-                    placeholder="PU-XXXX-XXXX"
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="input input-code"
-                  />
-                  {isDemoMode() && (
-                    <p className="field-hint">
-                      Demo codes: <span className="mono">PU-DEMO-0002</span> or{' '}
-                      <span className="mono">PU-DEMO-0005</span>
-                    </p>
-                  )}
-                </div>
-                {lockError && (
-                  <div className="callout callout-err" role="alert">
-                    {lockError}
-                  </div>
-                )}
-                <button type="submit" disabled={activating} className="btn btn-lg btn-block">
-                  {activating ? 'Activating…' : 'Activate and lock'}
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm"
+                  onClick={() => setShowCascade((v) => !v)}
+                >
+                  {showCascade ? 'Use activation code' : 'Pick State / LGA / PU'}
                 </button>
-                {isDemoMode() && (
-                  <button type="button" onClick={handleDemoLock} className="btn btn-outline btn-block">
-                    Use demo unit SIM-00002 (rural, no network)
+              </div>
+              {showCascade ? (
+                <div className="f-card-body">
+                  <p>Select your polling unit offline from the cached INEC register:</p>
+                  <select
+                    className="input"
+                    value={selState}
+                    onChange={(e) => {
+                      setSelState(e.target.value);
+                      setSelLga('');
+                      setSelWard('');
+                      setSelPu('');
+                    }}
+                  >
+                    <option value="">1. Select State ({states.length})</option>
+                    {states.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="input"
+                    value={selLga}
+                    onChange={(e) => {
+                      setSelLga(e.target.value);
+                      setSelWard('');
+                      setSelPu('');
+                    }}
+                  >
+                    <option value="">2. Select LGA ({lgas.length})</option>
+                    {lgas.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="input"
+                    value={selWard}
+                    onChange={(e) => {
+                      setSelWard(e.target.value);
+                      setSelPu('');
+                    }}
+                  >
+                    <option value="">3. Select Ward ({wards.length})</option>
+                    {wards.map((w) => (
+                      <option key={w} value={w}>
+                        {w}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="input"
+                    value={selPu}
+                    onChange={(e) => setSelPu(e.target.value)}
+                  >
+                    <option value="">4. Select Polling Unit ({wardPus.length})</option>
+                    {wardPus.slice(0, 100).map((u) => (
+                      <option key={u.pu_id} value={u.pu_id}>
+                        {u.pu_id} — {u.ward} ({u.registered_voters} voters)
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!selPu}
+                    onClick={() => handleLockSelectedPu(selPu)}
+                    className="btn btn-lg btn-block"
+                  >
+                    Lock polling unit
                   </button>
-                )}
-              </form>
+                </div>
+              ) : (
+                <form onSubmit={handleRedeemActivationCode} className="f-card-body">
+                  <p>
+                    Enter the one-time code from your admin or ward supervisor. It locks this phone
+                    to your polling unit for election day.
+                  </p>
+                  <div>
+                    <label htmlFor="act-code" className="field-label">
+                      Activation code
+                    </label>
+                    <input
+                      id="act-code"
+                      type="text"
+                      value={activationCodeInput}
+                      onChange={(e) => setActivationCodeInput(e.target.value)}
+                      placeholder="PU-DEMO-0002 or PU-SIM00002-2027"
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="input input-code"
+                    />
+                    {isDemoMode() && (
+                      <p className="field-hint">
+                        Demo codes: <span className="mono">PU-DEMO-0002</span>,{' '}
+                        <span className="mono">PU-DEMO-0005</span> or{' '}
+                        <span className="mono">PU-SIM00002-2027</span>
+                      </p>
+                    )}
+                  </div>
+                  {lockError && (
+                    <div className="callout callout-err" role="alert">
+                      {lockError}
+                    </div>
+                  )}
+                  <button type="submit" disabled={activating} className="btn btn-lg btn-block">
+                    {activating ? 'Activating…' : 'Activate and lock'}
+                  </button>
+                  {isDemoMode() && (
+                    <button type="button" onClick={handleDemoLock} className="btn btn-outline btn-block">
+                      Use demo unit SIM-00002 (rural, no network)
+                    </button>
+                  )}
+                </form>
+              )}
             </section>
           ) : (
             activePu && (
@@ -351,44 +1042,47 @@ export default function FieldCopilotPage() {
             )
           )}
 
-          <section className="f-card">
-            <div className="f-card-head">
-              <h2>{mode === 'training' ? 'Ask the manual' : 'Report an issue'}</h2>
-              <span className="f-label">Works offline</span>
-            </div>
-            <div className="f-card-body">
-              <div>
-                <label htmlFor="incident" className="field-label">
-                  {mode === 'training' ? 'Your question' : 'What is happening?'}
-                </label>
-                <textarea
-                  id="incident"
-                  rows={3}
-                  value={incidentText}
-                  onChange={(e) => setIncidentText(e.target.value)}
-                  placeholder={
-                    mode === 'training'
-                      ? 'e.g. Do I sign the back of the ballot paper?'
-                      : 'e.g. BVAS is hanging for 5 minutes, should I restart it?'
-                  }
-                  className="textarea"
-                />
+          {/* OFFLINE TRIAGE / MANUAL CHECK CARD (Election Day & Training) */}
+          {mode !== 'voter' && (
+            <section className="f-card">
+              <div className="f-card-head">
+                <h2>{mode === 'training' ? 'Offline manual triage' : 'Report an issue'}</h2>
+                <span className="f-label">Works offline</span>
               </div>
-              <button
-                type="button"
-                onClick={() => handleTriage()}
-                disabled={(mode === 'election' && !lockedPuId) || !incidentText.trim()}
-                className="btn btn-lg btn-block"
-              >
-                {mode === 'training' ? 'Search the manual' : 'Check and prepare SMS'}
-              </button>
-              {mode === 'election' && !lockedPuId && (
-                <p className="f-note">Activate this phone first.</p>
-              )}
-            </div>
-          </section>
+              <div className="f-card-body">
+                <div>
+                  <label htmlFor="incident" className="field-label">
+                    {mode === 'training' ? 'Your question' : 'What is happening?'}
+                  </label>
+                  <textarea
+                    id="incident"
+                    rows={3}
+                    value={incidentText}
+                    onChange={(e) => setIncidentText(e.target.value)}
+                    placeholder={
+                      mode === 'training'
+                        ? 'e.g. Do I sign the back of the ballot paper?'
+                        : 'e.g. BVAS is hanging for 5 minutes, should I restart it?'
+                    }
+                    className="textarea"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleTriage()}
+                  disabled={(mode === 'election' && !lockedPuId) || !incidentText.trim()}
+                  className="btn btn-lg btn-block"
+                >
+                  {mode === 'training' ? 'Search offline manual' : 'Check and prepare SMS'}
+                </button>
+                {mode === 'election' && !lockedPuId && (
+                  <p className="f-note">Activate this phone first.</p>
+                )}
+              </div>
+            </section>
+          )}
 
-          {result && (
+          {result && mode !== 'voter' && (
             <section className="f-card" aria-live="polite">
               <div className="f-card-head">
                 <div>
@@ -424,6 +1118,13 @@ export default function FieldCopilotPage() {
                     ))}
                   </ol>
                 </div>
+
+                {aiOfficerNote && (
+                  <div className="callout callout-info" style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>
+                    <strong>Online AI guidance:</strong>
+                    <div style={{ marginTop: 4 }}>{aiOfficerNote}</div>
+                  </div>
+                )}
 
                 {mode === 'election' && result.channel !== 'SELF_RESOLVE' && (
                   <>
@@ -466,13 +1167,55 @@ export default function FieldCopilotPage() {
               </div>
             </section>
           )}
+
           <p className="f-note">
             Answers come only from the INEC 2026 guidelines and a person reviews every escalation.
             No voter details are stored on this phone.
           </p>
         </div>
 
+        {/* RIGHT COLUMN */}
         <div className="f-col">
+          {mode === 'voter' && (
+            <section className="f-card">
+              <div className="f-card-head">
+                <h2>Quick voter topics</h2>
+                <span className="f-label">Tap to ask</span>
+              </div>
+              <div className="f-card-body">
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {QUICK_VOTER_TOPICS.map((topic, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ textAlign: 'left', justifyContent: 'flex-start', fontSize: 13 }}
+                      onClick={() => handleSendChat(topic)}
+                    >
+                      {topic}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  style={{
+                    marginTop: 8,
+                    padding: '10px 12px',
+                    borderRadius: 6,
+                    border: '1px solid #c9cdd2',
+                    fontSize: 13,
+                  }}
+                >
+                  <strong>Election Day Quick Facts</strong>
+                  <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                    <li>Accreditation &amp; voting: 8:30 AM – 2:30 PM (anyone in queue by 2:30 PM votes).</li>
+                    <li>Original Permanent Voter&apos;s Card (PVC) is required — no photocopies.</li>
+                    <li>BVAS verifies your PVC via fingerprint or facial accreditation.</li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+          )}
+
           {mode === 'election' && (
             <section className="f-card f-outbox">
               <div className="f-card-head">

@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, LogOut, Smartphone } from 'lucide-react';
+import { CheckCircle2, KeyRound, LogOut, RefreshCw, Send, Smartphone } from 'lucide-react';
 import { Brand } from '@/components/Logo';
 import {
   getAuthHeaders,
@@ -10,6 +10,8 @@ import {
   getStoredSession,
   isDemoMode,
 } from '@/lib/api-client';
+import { GuideItem, OFFLINE_INEC_GUIDE } from '@/lib/offline-guide';
+import type { PollingUnit } from '@/lib/types';
 
 interface LogisticsItem {
   id: string;
@@ -44,6 +46,7 @@ interface AnomalyItem {
 }
 
 interface DecodedSmsAlert {
+  id?: string;
   pu_id: string;
   channel: string;
   severity: string;
@@ -63,28 +66,48 @@ interface DecodedSmsAlert {
   timestamp_utc: string;
   ack_sms: string;
   status: 'OPEN' | 'DISPATCHED';
+  claimed_by?: string | null;
+  claimed_at?: string | null;
 }
 
 interface WardSession {
   role: 'SPO' | 'RATECH';
   wardCode: string;
+  state?: string;
+  lga?: string;
 }
 
 const SESSION_KEY = 'populse_ward_session_v1';
 
-function formatTime(iso: string): string {
+const QUICK_SMS_REPLIES = [
+  'Hold BVAS power button 10s to force restart, then retry accreditation.',
+  'Switch BVAS to Facial Accreditation and log incident on Form EC40H.',
+  'Technical support officer en route to your polling unit — ETA 20 mins.',
+];
+
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (typeof err === 'string' && err.trim()) return err;
+  if (err && typeof err === 'object' && 'message' in err) {
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === 'string' && msg.trim()) return msg;
+  }
+  return fallback;
+}
+
+function formatTime(iso?: string | null): string {
+  if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 function sevLabel(sev: string): string {
-  const s = sev.toUpperCase();
+  const s = (sev || '').toUpperCase();
   if (s === 'C' || s === 'CRITICAL') return 'Critical';
   if (s === 'H' || s === 'HIGH') return 'High';
   if (s === 'M' || s === 'MEDIUM') return 'Medium';
   if (s === 'L' || s === 'LOW') return 'Low';
-  return sev;
+  return sev || 'Medium';
 }
 
 function sevClass(sev: string): string {
@@ -94,20 +117,78 @@ function sevClass(sev: string): string {
   return 'sev';
 }
 
+function normalizeLogisticsItem(raw: Record<string, unknown>, idx: number): LogisticsItem {
+  const tier = String(raw.risk_tier || '').toUpperCase();
+  const rawLabel = String(raw.label || '');
+  const label =
+    rawLabel ||
+    (tier === 'HIGH' ? 'high_delay_risk' : tier === 'MEDIUM' ? 'watch_delay_risk' : 'low_delay_risk');
+  const confidence = Number(raw.confidence ?? raw.risk_probability ?? 0);
+  const topDrivers = Array.isArray(raw.top_drivers) ? raw.top_drivers.map(String) : [];
+  return {
+    id: String(raw.id || raw.pu_id || `log-${idx}`),
+    pu_id: String(raw.pu_id || '—'),
+    lga: String(raw.lga || '—'),
+    ward: String(raw.ward || '—'),
+    settlement: String(raw.settlement || 'rural'),
+    vehicle: String(raw.vehicle || 'van'),
+    distance_km: Number(raw.distance_km ?? raw.distance_to_lga_hq_km ?? 0),
+    dispatch_hour: Number(raw.dispatch_hour ?? 6),
+    materials_complete: raw.materials_complete !== false,
+    registered_voters: Number(raw.registered_voters ?? 0),
+    network_coverage: String(raw.network_coverage || 'unknown'),
+    label,
+    confidence,
+    priority_index: Number(raw.priority_index ?? confidence),
+    explanation:
+      String(raw.explanation || '') ||
+      (topDrivers.length > 0 ? topDrivers.join(' · ') : 'Predicted by Track 2C logistics model.'),
+  };
+}
+
+function normalizeServerAlert(raw: Record<string, unknown>): DecodedSmsAlert {
+  const puCtx =
+    raw.pu_context && typeof raw.pu_context === 'object'
+      ? (raw.pu_context as DecodedSmsAlert['pu_context'])
+      : null;
+  return {
+    id: raw.id ? String(raw.id) : raw._id ? String(raw._id) : undefined,
+    pu_id: String(raw.pu_id || 'UNKNOWN'),
+    channel: String(raw.channel || 'RATECH'),
+    severity: String(raw.severity || 'H'),
+    issue_code: String(raw.issue_code || 'GENERAL'),
+    issue_title: String(raw.issue_title || raw.issue_code || 'Field alert'),
+    explanation: String(raw.explanation || 'Verified field SMS escalation.'),
+    benign_explanations: Array.isArray(raw.benign_explanations)
+      ? raw.benign_explanations.map(String)
+      : [],
+    pu_context: puCtx,
+    timestamp_utc: String(raw.timestamp_utc || raw.created_at || new Date().toISOString()),
+    ack_sms: String(raw.ack_sms || `ACK|${raw.pu_id || 'PU'}|RECEIVED`),
+    status: String(raw.status || 'OPEN').toUpperCase() === 'DISPATCHED' ? 'DISPATCHED' : 'OPEN',
+    claimed_by: raw.claimed_by ? String(raw.claimed_by) : null,
+    claimed_at: raw.claimed_at ? String(raw.claimed_at) : null,
+  };
+}
 
 export default function WardDashboardPage() {
   const [session, setSession] = useState<WardSession | null>(null);
   const [loginRole, setLoginRole] = useState<'SPO' | 'RATECH'>('RATECH');
   const [loginWard, setLoginWard] = useState('Benue L1-W1');
   const [loginPin, setLoginPin] = useState('');
+  const [wardAccessCode, setWardAccessCode] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [activatingCode, setActivatingCode] = useState(false);
 
   const [scopeAllWards, setScopeAllWards] = useState(true);
-  const [showAllRoles, setShowAllRoles] = useState(false);
-  const [activeTab, setActiveTab] = useState<'sms' | 'logistics' | 'anomalies'>('sms');
+  const [roleFilter, setRoleFilter] = useState<'MY_ROLE' | 'ALL' | 'RATECH' | 'SPO'>('MY_ROLE');
+  const [activeTab, setActiveTab] = useState<'sms' | 'logistics' | 'anomalies' | 'codes' | 'manual'>('sms');
   const [smsInput, setSmsInput] = useState('');
   const [smsError, setSmsError] = useState('');
   const [alerts, setAlerts] = useState<DecodedSmsAlert[]>([]);
+  const [replyText, setReplyText] = useState('');
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [logistics, setLogistics] = useState<LogisticsItem[]>([]);
   const [highRiskCount, setHighRiskCount] = useState(0);
@@ -116,6 +197,83 @@ export default function WardDashboardPage() {
   const [alertsPer1000, setAlertsPer1000] = useState(0);
   const [puFilter, setPuFilter] = useState('');
   const [selected, setSelected] = useState(0);
+
+  // RATECH Issue PU Code state
+  const [wardUnits, setWardUnits] = useState<PollingUnit[]>([]);
+  const [codeUnitFilter, setCodeUnitFilter] = useState('');
+  const [issuingPuId, setIssuingPuId] = useState<string | null>(null);
+  const [issuedCodeBanner, setIssuedCodeBanner] = useState<{ pu_id: string; code: string } | null>(null);
+  const [codeError, setCodeError] = useState('');
+
+  // INEC Manual tab state
+  const [manualEntries, setManualEntries] = useState<GuideItem[]>(OFFLINE_INEC_GUIDE);
+  const [manualSearch, setManualSearch] = useState('');
+
+  const loadData = useCallback(async () => {
+    setRefreshing(true);
+    const headers = getAuthHeaders();
+
+    const tasks = [
+      fetch('/v1/alerts')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d && Array.isArray(d.alerts)) {
+            setAlerts(d.alerts.map((a: Record<string, unknown>) => normalizeServerAlert(a)));
+          }
+        })
+        .catch(() => {}),
+
+      fetch(getOperationsEndpoint('/logistics/predict'), { headers })
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d.predictions)) {
+            const normalized = d.predictions.map((p: Record<string, unknown>, i: number) =>
+              normalizeLogisticsItem(p, i)
+            );
+            setLogistics(normalized);
+            setHighRiskCount(
+              Number(
+                d.high_delay_risk_count ??
+                  d.high_risk_count ??
+                  normalized.filter((x: LogisticsItem) => x.label === 'high_delay_risk').length
+              )
+            );
+          }
+        })
+        .catch(() => {}),
+
+      fetch(getOperationsEndpoint('/anomalies/explain'), { headers })
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d.flagged)) {
+            setAnomalies(d.flagged);
+            setAlertsPer1000(d.alerts_per_1000 || 0);
+          }
+        })
+        .catch(() => {}),
+
+      fetch('/v1/polling-units')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d && Array.isArray(d.units)) {
+            setWardUnits(d.units);
+          }
+        })
+        .catch(() => {}),
+
+      fetch('/v1/manual')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d && Array.isArray(d.items) && d.items.length > 0) {
+            setManualEntries(d.items);
+          }
+        })
+        .catch(() => {}),
+    ];
+
+    await Promise.all(tasks);
+    setRefreshing(false);
+  }, []);
 
   useEffect(() => {
     const authSession = getStoredSession();
@@ -137,29 +295,8 @@ export default function WardDashboardPage() {
         } catch {}
       }
     }
-
-    const headers = getAuthHeaders();
-
-    fetch(getOperationsEndpoint('/logistics/predict'), { headers })
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d.predictions)) {
-          setLogistics(d.predictions);
-          setHighRiskCount(d.high_delay_risk_count || 0);
-        }
-      })
-      .catch(() => {});
-
-    fetch(getOperationsEndpoint('/anomalies/explain'), { headers })
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d.flagged)) {
-          setAnomalies(d.flagged);
-          setAlertsPer1000(d.alerts_per_1000 || 0);
-        }
-      })
-      .catch(() => {});
-  }, []);
+    loadData();
+  }, [loadData]);
 
   function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -177,8 +314,44 @@ export default function WardDashboardPage() {
     localStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
   }
 
-  function handleDemoLogin() {
-    const demo: WardSession = { role: 'RATECH', wardCode: 'Benue L1-W1' };
+  async function handleWardAccessCodeLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setLoginError('');
+    const code = wardAccessCode.trim().toUpperCase();
+    if (!code) {
+      setLoginError('Enter a Ward Access Code (e.g. RAT-BENUE-A1B2).');
+      return;
+    }
+    setActivatingCode(true);
+    try {
+      const res = await fetch('/v1/field/activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.activation) {
+        setLoginError(extractErrorMessage(data?.error, 'Invalid or revoked Ward Access Code.'));
+        return;
+      }
+      const role = data.activation.role === 'SPO' ? 'SPO' : 'RATECH';
+      const nextSession: WardSession = {
+        role,
+        wardCode: data.activation.scope_id || 'Benue L1-W1',
+        state: data.activation.state,
+        lga: data.activation.lga,
+      };
+      setSession(nextSession);
+      localStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
+    } catch {
+      setLoginError('Network error validating Ward Access Code.');
+    } finally {
+      setActivatingCode(false);
+    }
+  }
+
+  function handleDemoLogin(role: 'RATECH' | 'SPO') {
+    const demo: WardSession = { role, wardCode: 'Benue L1-W1' };
     setSession(demo);
     localStorage.setItem(SESSION_KEY, JSON.stringify(demo));
   }
@@ -192,25 +365,86 @@ export default function WardDashboardPage() {
     setSmsError('');
     if (!smsInput.trim()) return;
 
-    const res = await fetch(getOperationsEndpoint('/sms/ingest'), {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ sms: smsInput }),
-    });
-    const data = await res.json();
+    try {
+      const res = await fetch(getOperationsEndpoint('/sms/ingest'), {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ sms: smsInput }),
+      });
+      const data = await res.json();
 
-    if (!res.ok || !data.valid) {
-      setSmsError(data.error || 'Invalid HMAC signature or packet format.');
-      return;
+      if (!res.ok || !data.valid) {
+        setSmsError(extractErrorMessage(data?.error, 'Invalid HMAC signature or packet format.'));
+        return;
+      }
+
+      const decoded = normalizeServerAlert({ ...data.decoded, id: data.alert_id || data.decoded?.id });
+      setAlerts((prev) => [decoded, ...prev]);
+      setSelected(0);
+      setSmsInput('');
+    } catch {
+      setSmsError('Network error verifying SMS packet.');
     }
-
-    setAlerts((prev) => [{ ...data.decoded, status: 'OPEN' }, ...prev]);
-    setSelected(0);
-    setSmsInput('');
   }
 
-  function markDispatched(target: DecodedSmsAlert) {
-    setAlerts((prev) => prev.map((a) => (a === target ? { ...a, status: 'DISPATCHED' } : a)));
+  async function resolveAlert(target: DecodedSmsAlert, note: string) {
+    if (!session) return;
+    const claimedBy = `${session.role} (${session.wardCode}): ${note}`;
+    const nowIso = new Date().toISOString();
+
+    if (target.id) {
+      setClaimingId(target.id);
+      try {
+        await fetch(`/v1/alerts/${encodeURIComponent(target.id)}/claim`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ claimed_by: claimedBy }),
+        });
+      } catch {
+        // Fallback to local state update if offline
+      } finally {
+        setClaimingId(null);
+      }
+    }
+
+    setAlerts((prev) =>
+      prev.map((a) =>
+        a === target || (target.id && a.id === target.id)
+          ? { ...a, status: 'DISPATCHED', claimed_by: claimedBy, claimed_at: nowIso }
+          : a
+      )
+    );
+    setReplyText('');
+  }
+
+  async function handleIssuePuCode(unit: PollingUnit) {
+    if (!session) return;
+    setCodeError('');
+    setIssuedCodeBanner(null);
+    setIssuingPuId(unit.pu_id);
+    try {
+      const res = await fetch('/v1/admin/codes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role: 'PO',
+          scope_id: unit.pu_id,
+          state: unit.state,
+          lga: unit.lga,
+          issued_by: `RATECH (${session.wardCode})`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.code) {
+        setCodeError(extractErrorMessage(data?.error, 'Failed to generate PU access code.'));
+        return;
+      }
+      setIssuedCodeBanner({ pu_id: unit.pu_id, code: data.code });
+    } catch {
+      setCodeError('Network error issuing PU access code.');
+    } finally {
+      setIssuingPuId(null);
+    }
   }
 
   /* ---------- WARD SUPERVISOR LOGIN GATE ---------- */
@@ -229,19 +463,40 @@ export default function WardDashboardPage() {
             <div>
               <h1>Open the ward desk</h1>
               <p className="lede">
-                For SPO and RATECH supervisors provisioned by the RAC.
-                {isDemoMode() && (
-                  <>
-                    {' '}Demo PIN: <span className="mono">2027</span>.
-                  </>
-                )}
+                For SPO and RATECH supervisors provisioned by the RAC. Sign in with a Ward Access
+                Code or your Ward Code + PIN (<span className="mono">2027</span> in demo).
               </p>
             </div>
+
+            <form
+              onSubmit={handleWardAccessCodeLogin}
+              className="form-grid"
+              style={{ borderBottom: '1px solid var(--rule)', paddingBottom: 16 }}
+            >
+              <div>
+                <label htmlFor="ward-access-code" className="field-label">
+                  Ward Access Code (from Admin / LGA ICT)
+                </label>
+                <div className="toolbar" style={{ flexWrap: 'nowrap' }}>
+                  <input
+                    id="ward-access-code"
+                    type="text"
+                    value={wardAccessCode}
+                    onChange={(e) => setWardAccessCode(e.target.value)}
+                    placeholder="e.g. RAT-BENUE-A1B2"
+                    className="input mono"
+                  />
+                  <button type="submit" disabled={activatingCode} className="btn btn-green">
+                    {activatingCode ? 'Checking…' : 'Activate'}
+                  </button>
+                </div>
+              </div>
+            </form>
 
             <form onSubmit={handleLogin} className="form-grid">
               <div>
                 <span className="field-label" id="role-label">
-                  Your role
+                  Or sign in with Ward Code &amp; RAC PIN
                 </span>
                 <div className="seg" role="group" aria-labelledby="role-label">
                   {(['RATECH', 'SPO'] as const).map((r) => (
@@ -296,11 +551,24 @@ export default function WardDashboardPage() {
               </button>
             </form>
 
-            {isDemoMode() && (
-              <button type="button" onClick={handleDemoLogin} className="btn btn-block btn-outline">
-                Use demo: RATECH, Benue L1-W1
+            <div className="form-row">
+              <button
+                type="button"
+                onClick={() => handleDemoLogin('RATECH')}
+                className="btn btn-outline btn-sm"
+                style={{ flex: 1 }}
+              >
+                Demo: RATECH
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => handleDemoLogin('SPO')}
+                className="btn btn-outline btn-sm"
+                style={{ flex: 1 }}
+              >
+                Demo: SPO
+              </button>
+            </div>
           </div>
           <div className="foot">
             <Link href="/login" className="link">
@@ -315,9 +583,11 @@ export default function WardDashboardPage() {
     );
   }
 
-  const visibleAlerts = showAllRoles
-    ? alerts
-    : alerts.filter((a) => a.channel === session.role || a.channel === 'NEEDS_REVIEW');
+  const effectiveChannelFilter = roleFilter === 'MY_ROLE' ? session.role : roleFilter;
+  const visibleAlerts =
+    effectiveChannelFilter === 'ALL'
+      ? alerts
+      : alerts.filter((a) => a.channel === effectiveChannelFilter || a.channel === 'NEEDS_REVIEW');
 
   const scopedLogistics = scopeAllWards
     ? logistics
@@ -336,7 +606,29 @@ export default function WardDashboardPage() {
       a.label.toLowerCase().includes(puFilter.toLowerCase())
   );
 
+  const scopedWardUnits = (scopeAllWards
+    ? wardUnits
+    : wardUnits.filter((u) => u.ward.toLowerCase() === session.wardCode.toLowerCase())
+  ).filter(
+    (u) =>
+      !codeUnitFilter.trim() ||
+      u.pu_id.toLowerCase().includes(codeUnitFilter.toLowerCase()) ||
+      u.ward.toLowerCase().includes(codeUnitFilter.toLowerCase()) ||
+      u.lga.toLowerCase().includes(codeUnitFilter.toLowerCase())
+  );
+
+  const filteredManual = manualEntries.filter(
+    (m) =>
+      !manualSearch.trim() ||
+      m.title.toLowerCase().includes(manualSearch.toLowerCase()) ||
+      m.category.toLowerCase().includes(manualSearch.toLowerCase()) ||
+      m.self_fix_steps.some((s) => s.toLowerCase().includes(manualSearch.toLowerCase())) ||
+      m.signals.some((k) => k.phrase.toLowerCase().includes(manualSearch.toLowerCase()))
+  );
+
   const openCount = alerts.filter((a) => a.status === 'OPEN').length;
+  const resolvedCount = alerts.filter((a) => a.status === 'DISPATCHED').length;
+  const responseRate = alerts.length > 0 ? Math.round((resolvedCount / alerts.length) * 100) : 100;
   const current = visibleAlerts[Math.min(selected, Math.max(visibleAlerts.length - 1, 0))];
   const topRisk = [...scopedLogistics]
     .filter((x) => x.label === 'high_delay_risk')
@@ -344,10 +636,14 @@ export default function WardDashboardPage() {
     .slice(0, 6);
   const maxVoters = Math.max(1, ...topRisk.map((x) => x.registered_voters));
 
-  const TABS = [
-    { id: 'sms' as const, label: 'SMS queue', count: visibleAlerts.length },
-    { id: 'logistics' as const, label: 'Logistics risk', count: highRiskCount },
-    { id: 'anomalies' as const, label: 'Result review', count: anomalies.length },
+  const TABS: Array<{ id: typeof activeTab; label: string; count: number }> = [
+    { id: 'sms', label: 'SMS queue', count: visibleAlerts.length },
+    { id: 'logistics', label: 'Logistics risk', count: highRiskCount },
+    { id: 'anomalies', label: 'Result review', count: anomalies.length },
+    ...(session.role === 'RATECH'
+      ? [{ id: 'codes' as const, label: 'Issue PU code', count: scopedWardUnits.length }]
+      : []),
+    { id: 'manual', label: 'INEC manual', count: manualEntries.length },
   ];
 
   return (
@@ -376,6 +672,9 @@ export default function WardDashboardPage() {
               <Link href="/field">Field app</Link>
             </li>
             <li>
+              <Link href="/election-day">Election day portal</Link>
+            </li>
+            <li>
               <Link href="/admin">Admin console</Link>
             </li>
           </ul>
@@ -392,6 +691,14 @@ export default function WardDashboardPage() {
                 <i className="dot" />
                 Signed in as <b>{session.role}</b>
               </span>
+              <button
+                type="button"
+                onClick={loadData}
+                disabled={refreshing}
+                className="btn btn-outline btn-sm"
+              >
+                <RefreshCw size={14} aria-hidden="true" /> {refreshing ? 'Refreshing…' : 'Refresh'}
+              </button>
               <button
                 type="button"
                 onClick={() => setScopeAllWards(!scopeAllWards)}
@@ -412,7 +719,9 @@ export default function WardDashboardPage() {
             <div className="kpi kpi-lead">
               <div className="l">Verified field alerts</div>
               <div className="v">{alerts.length}</div>
-              <div className="d">signature checked</div>
+              <div className="d">
+                {resolvedCount} resolved ({responseRate}% response rate)
+              </div>
             </div>
             <div className={`kpi ${openCount > 0 ? 'kpi-warn' : ''}`}>
               <div className="l">Awaiting ACK</div>
@@ -436,12 +745,19 @@ export default function WardDashboardPage() {
               <section className="panel">
                 <div className="panel-head">
                   <h2>Verified field alerts</h2>
-                  <span className="sub">
-                    {showAllRoles ? 'RATECH and SPO' : `${session.role} queue`} · newest first ·{' '}
-                    <button type="button" className="link" onClick={() => setShowAllRoles(!showAllRoles)}>
-                      {showAllRoles ? `Only ${session.role}` : 'Show both'}
-                    </button>
-                  </span>
+                  <div className="seg" role="group" aria-label="Filter queue by role" style={{ width: 'auto' }}>
+                    {(['ALL', 'RATECH', 'SPO'] as const).map((f) => (
+                      <button
+                        type="button"
+                        key={f}
+                        aria-pressed={effectiveChannelFilter === f}
+                        onClick={() => setRoleFilter(f)}
+                        style={{ padding: '4px 10px', fontSize: 12 }}
+                      >
+                        {f === 'ALL' ? 'All' : f}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <form
                   className="panel-body"
@@ -471,8 +787,8 @@ export default function WardDashboardPage() {
                       </button>
                     </div>
                     <p className="field-hint">
-                      The signature is checked, then the alert is matched to the INEC issue and the
-                      unit&apos;s voters.
+                      The signature is checked, then the alert is persisted and matched to the INEC
+                      issue and the unit&apos;s voters.
                     </p>
                   </div>
                   {smsError && (
@@ -484,7 +800,8 @@ export default function WardDashboardPage() {
 
                 {visibleAlerts.length === 0 ? (
                   <p className="empty">
-                    No {showAllRoles ? '' : `${session.role} `}alerts yet. Prepare one in the{' '}
+                    No {effectiveChannelFilter === 'ALL' ? '' : `${effectiveChannelFilter} `}alerts
+                    yet. Prepare one in the{' '}
                     <Link href="/field" className="link">
                       field app
                     </Link>
@@ -507,7 +824,7 @@ export default function WardDashboardPage() {
                       <tbody>
                         {visibleAlerts.map((a, idx) => (
                           <tr
-                            key={`${a.pu_id}-${a.timestamp_utc}-${idx}`}
+                            key={`${a.id || a.pu_id}-${a.timestamp_utc}-${idx}`}
                             className={`clickable ${a === current ? 'sel' : ''}`}
                             onClick={() => setSelected(idx)}
                           >
@@ -534,7 +851,7 @@ export default function WardDashboardPage() {
                             </td>
                             <td className="nowrap">
                               {a.status === 'DISPATCHED' ? (
-                                <span className="ok-text">ACK sent</span>
+                                <span className="ok-text">Resolved</span>
                               ) : (
                                 <span className="warn-text">Awaiting ACK</span>
                               )}
@@ -609,18 +926,66 @@ export default function WardDashboardPage() {
                       )}
                       <div>
                         <div className="field-label" style={{ fontSize: 13, color: 'var(--mute)' }}>
-                          ACK reply to the field
+                          Standard ACK packet
                         </div>
                         <div className="packet">{current.ack_sms}</div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => markDispatched(current)}
-                        disabled={current.status === 'DISPATCHED'}
-                        className="btn"
-                      >
-                        {current.status === 'DISPATCHED' ? 'ACK sent' : 'Dispatch and send ACK'}
-                      </button>
+
+                      {current.status === 'DISPATCHED' ? (
+                        <div className="callout callout-info" style={{ fontSize: 13 }}>
+                          <strong>Resolved &amp; ACK dispatched</strong>
+                          {current.claimed_at && <> at {formatTime(current.claimed_at)}</>}
+                          {current.claimed_by && <div className="mute">{current.claimed_by}</div>}
+                        </div>
+                      ) : (
+                        <div style={{ display: 'grid', gap: 10, borderTop: '1px solid var(--rule)', paddingTop: 12 }}>
+                          <div className="field-label" style={{ fontSize: 13, color: 'var(--mute)', marginBottom: 0 }}>
+                            Option 1 — Reply by SMS (remote fix)
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {QUICK_SMS_REPLIES.map((tpl, i) => (
+                              <button
+                                key={i}
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                style={{ fontSize: 12, textAlign: 'left' }}
+                                onClick={() => setReplyText(tpl)}
+                              >
+                                {tpl.slice(0, 44)}…
+                              </button>
+                            ))}
+                          </div>
+                          <div className="toolbar" style={{ flexWrap: 'nowrap' }}>
+                            <input
+                              type="text"
+                              className="input"
+                              value={replyText}
+                              onChange={(e) => setReplyText(e.target.value)}
+                              placeholder="Type SMS guidance to send to Presiding Officer…"
+                            />
+                            <button
+                              type="button"
+                              disabled={!replyText.trim() || claimingId === current.id}
+                              onClick={() => resolveAlert(current, `SMS Reply: ${replyText.trim()}`)}
+                              className="btn btn-green btn-sm"
+                            >
+                              <Send size={14} aria-hidden="true" /> Send
+                            </button>
+                          </div>
+
+                          <div className="field-label" style={{ fontSize: 13, color: 'var(--mute)', marginBottom: 0 }}>
+                            Option 2 — Site visit / physical dispatch
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => resolveAlert(current, 'Site visit dispatched & resolved')}
+                            disabled={claimingId === current.id}
+                            className="btn"
+                          >
+                            {claimingId === current.id ? 'Saving…' : 'Mark resolved (Site visit completed)'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </>
                 )}
@@ -762,6 +1127,138 @@ export default function WardDashboardPage() {
                   </div>
                 ))
               )}
+            </section>
+          )}
+
+          {activeTab === 'codes' && session.role === 'RATECH' && (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Issue Polling Unit Access Code</h2>
+                <span className="sub">
+                  Generate a PO Election Day code for any unit in {scopeAllWards ? 'the LGA' : session.wardCode}
+                </span>
+              </div>
+              <div className="panel-body">
+                <input
+                  type="search"
+                  className="input"
+                  value={codeUnitFilter}
+                  onChange={(e) => setCodeUnitFilter(e.target.value)}
+                  placeholder="Search by PU ID, ward or LGA…"
+                />
+                {codeError && (
+                  <div className="callout callout-err" role="alert">
+                    {codeError}
+                  </div>
+                )}
+                {issuedCodeBanner && (
+                  <div className="callout callout-info" role="status">
+                    Issued code for <b>{issuedCodeBanner.pu_id}</b>:{' '}
+                    <span className="mono" style={{ fontWeight: 700, fontSize: 15 }}>
+                      {issuedCodeBanner.code}
+                    </span>{' '}
+                    — give this to the Presiding Officer to unlock <code>/field</code> or{' '}
+                    <code>/election-day</code>.
+                  </div>
+                )}
+              </div>
+              {scopedWardUnits.length === 0 ? (
+                <p className="empty">No polling units loaded for this filter.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="dtable stack">
+                    <thead>
+                      <tr>
+                        <th>Unit</th>
+                        <th>Ward</th>
+                        <th>LGA / State</th>
+                        <th>Network</th>
+                        <th className="n">Voters</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {scopedWardUnits.slice(0, 30).map((u) => (
+                        <tr key={u.pu_id}>
+                          <td className="num nowrap" style={{ fontWeight: 600 }}>
+                            {u.pu_id}
+                          </td>
+                          <td className="mute nowrap">{u.ward}</td>
+                          <td className="mute">
+                            {u.lga}, {u.state}
+                          </td>
+                          <td>
+                            <span className="tag">{u.network_coverage}</span>
+                          </td>
+                          <td className="n">{u.registered_voters.toLocaleString()}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              disabled={issuingPuId === u.pu_id}
+                              onClick={() => handleIssuePuCode(u)}
+                            >
+                              <KeyRound size={14} aria-hidden="true" />{' '}
+                              {issuingPuId === u.pu_id ? 'Issuing…' : 'Issue PO code'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeTab === 'manual' && (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>INEC Operational Manual</h2>
+                <span className="sub">Synced from /v1/manual ({filteredManual.length} topics)</span>
+              </div>
+              <div className="panel-body">
+                <input
+                  type="search"
+                  className="input"
+                  value={manualSearch}
+                  onChange={(e) => setManualSearch(e.target.value)}
+                  placeholder="Search BVAS, Form EC8A, power, queue, accreditation…"
+                />
+                {filteredManual.length === 0 ? (
+                  <p className="empty">No manual entries match that search.</p>
+                ) : (
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {filteredManual.map((entry) => (
+                      <details
+                        key={entry.id}
+                        style={{
+                          border: '1px solid var(--rule)',
+                          borderRadius: 6,
+                          padding: '10px 14px',
+                        }}
+                      >
+                        <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>
+                          {entry.title}{' '}
+                          <span className="tag" style={{ marginLeft: 8 }}>
+                            {entry.channel}
+                          </span>
+                        </summary>
+                        <ol style={{ margin: '10px 0 6px', paddingLeft: 20, fontSize: 14 }}>
+                          {entry.self_fix_steps.map((s, idx) => (
+                            <li key={idx} style={{ marginBottom: 4 }}>
+                              {s}
+                            </li>
+                          ))}
+                        </ol>
+                        <div className="mute" style={{ fontSize: 12 }}>
+                          Category: {entry.category} · Issue code: {entry.issue_code}
+                        </div>
+                      </details>
+                    ))}
+                  </div>
+                )}
+              </div>
             </section>
           )}
         </div>
