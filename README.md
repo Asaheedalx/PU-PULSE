@@ -32,21 +32,106 @@
 
 ## Quick Start
 
+> **No Docker?** You do **not** need Docker to run this project. Docker is only used in `docker-compose.yml` as an optional shortcut for a local MongoDB instance. Pick whichever option below fits your machine.
+
+### Prerequisites
+- **Node.js 20+** and **npm**
+
+---
+
+### Option 1: Frontend Standalone / Demo Mode (No Docker, No MongoDB)
+Fastest way to run the app locally using built-in synthetic data (900 polling units, offline triage, SMS packets, Track 2C/2D dashboards, and 1-click Demo logins):
+
 ```bash
-# 1. Install dependencies
+cd frontend
 npm install
-
-# 2. Copy the environment template and fill in your keys
-cp .env.example .env.local
-
-# 3. Run development server
 npm run dev
 ```
 
-Open in your browser:
-- **Public / Field App (PWA):** `http://localhost:8000/field`
+*(Optional)* To also enable live Next.js `/v1/*` MongoDB persistence and Gemini AI chat without running the separate Express backend, create `frontend/.env.local` from `.env.example` and add your `MONGODB_URI` (e.g. MongoDB Atlas) and `GEMINI_API_KEY`.
+
+---
+
+### Option 2: Full Stack Without Docker — Using MongoDB Atlas (Recommended)
+If you don't have Docker and want both `frontend/` and `backend/` running with a real database:
+
+1. **Get a free MongoDB connection string** from [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) (M0 free tier) and whitelist your IP (`0.0.0.0/0` for dev).
+2. **Create the root `.env` file** from the template:
+   ```bash
+   cp .env.example .env
+   ```
+   Update `.env` with your Atlas URI and a 16+ character `JWT_SECRET`:
+   ```env
+   MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/po_pulse?retryWrites=true&w=majority
+   JWT_SECRET=replace_with_a_long_random_secret_string
+   ```
+3. **Create `frontend/.env.local`** pointing to the local Express backend (and optionally the same `MONGODB_URI` + `GEMINI_API_KEY`):
+   ```env
+   NEXT_PUBLIC_API_URL=http://localhost:4000
+   MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/po_pulse?retryWrites=true&w=majority
+   GEMINI_API_KEY=your_gemini_api_key_here
+   ```
+4. **Seed and start the Express backend** (Terminal 1):
+   ```bash
+   cd backend
+   npm install
+   npm run seed:admin
+   npm run seed:synthetic
+   npm run dev
+   ```
+5. **Start the Next.js frontend** (Terminal 2):
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+---
+
+### Option 3: Full Stack Without Docker — Local MongoDB Community Edition
+If you prefer a local database with no cloud account:
+
+1. **Install and start MongoDB locally:**
+   - **macOS (Homebrew):**
+     ```bash
+     brew tap mongodb/brew
+     brew install mongodb-community
+     brew services start mongodb-community
+     ```
+   - **Windows:** Install [MongoDB Community Server](https://www.mongodb.com/try/download/community) (install as a Windows Service so it starts automatically).
+   - **Ubuntu / Debian:**
+     ```bash
+     sudo apt-get install -y mongodb-org
+     sudo systemctl start mongod
+     ```
+2. **Configure `.env`** at the repo root (`cp .env.example .env`) and set:
+   ```env
+   MONGODB_URI=mongodb://127.0.0.1:27017/po_pulse
+   JWT_SECRET=replace_with_a_long_random_secret_string
+   ```
+3. Follow **steps 3–5 from Option 2** above to seed and run `backend/` (port `4000`) and `frontend/` (port `8000`).
+
+---
+
+### Option 4: Full Stack With Docker (Optional)
+If you do have Docker installed, you can spin up MongoDB on port `27018` in one command:
+
+```bash
+cp .env.example .env
+docker compose up -d
+```
+Then follow **steps 3–5 from Option 2** to seed and start `backend/` and `frontend/`.
+
+---
+
+### App URLs
+Once running, open in your browser:
+- **Workspace Hub:** `http://localhost:8000`
+- **Public / Field App & Voter Guide (PWA):** `http://localhost:8000/field`
+- **Election Day Officer Companion:** `http://localhost:8000/election-day`
 - **Ward Support Desk (RATECH & SPO):** `http://localhost:8000/dashboard`
-- **PU-Pulse Operations Portal:** `http://localhost:8000/admin` (Demo: `admin@pupulse.demo` / `Admin2027!`)
+- **PU-Pulse Operations & Admin Portal:** `http://localhost:8000/admin` (Demo: `admin@pupulse.demo` / `Admin2027!`)
+- **Training Sign-In:** `http://localhost:8000/login`
 
 ## Disclaimer
 PU-Pulse is an independent prototype built for the **#AI4Elections Hackathon (2026)** using synthetic operational datasets and publicly available electoral guidelines. It is not an official INEC portal and is not approved for operational electoral deployment.
