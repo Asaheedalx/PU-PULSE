@@ -2,36 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Shield,
-  Upload,
-  BookOpen,
-  ClipboardList,
-  CheckCircle2,
-  Users,
-  BarChart3,
-  LogOut,
-  Lock,
-  WifiOff,
   FileText,
-  ArrowRight,
-  Menu,
-  X,
-  MapPin,
-  Radio,
-  Search,
+  Lock,
+  LogOut,
   RefreshCw,
+  Upload,
 } from 'lucide-react';
 import { PollingUnit } from '@/lib/types';
-import { PuPulseLogo } from '@/components/pu-pulse-logo';
-import {
-  Alert,
-  Button,
-  Card,
-  FormField,
-  getFieldDescribedBy,
-  Input,
-  Select,
-} from '@/components/ui';
+import { Brand } from '@/components/pu-pulse-logo';
+import { ConsoleThemeToggle, useConsoleTheme } from '@/components/console-theme-toggle';
 
 interface AdminUser {
   id: string;
@@ -84,6 +63,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
 };
 
 export default function AdminPortalPage() {
+  const { theme, toggleTheme } = useConsoleTheme();
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [authView, setAuthView] = useState<'login' | 'forgot'>('login');
   const [loginEmail, setLoginEmail] = useState('');
@@ -94,7 +74,6 @@ export default function AdminPortalPage() {
   const [activeTab, setActiveTab] = useState<
     'overview' | 'breakdown' | 'officers' | 'data' | 'manual' | 'audit'
   >('overview');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [pus, setPus] = useState<PollingUnit[]>([]);
@@ -275,7 +254,6 @@ export default function AdminPortalPage() {
       .sort((a, b) => b.alerts - a.alerts || a.name.localeCompare(b.name));
   }, [scopedPus, scopedAlerts, hierarchyLevel, searchQuery]);
 
-  // Exact list of uploaded INEC Manual files (deduplicated by filename)
   const uploadedManualFiles = useMemo(() => {
     const seen = new Map<string, { fileName: string; uploadedAt: string; uploadedBy: string }>();
     for (const l of logs) {
@@ -290,7 +268,6 @@ export default function AdminPortalPage() {
     return Array.from(seen.values());
   }, [logs]);
 
-  // Exact list of uploaded Polling Unit CSV files
   const uploadedPuFiles = useMemo(() => {
     const list: Array<{ fileName: string; uploadedAt: string; details: string }> = [];
     for (const l of logs) {
@@ -305,7 +282,6 @@ export default function AdminPortalPage() {
     return list;
   }, [logs]);
 
-  // Clean operational activity log (hides system noise & low-value entries)
   const cleanActivityLogs = useMemo(() => {
     const allowed = new Set([
       'SMS_INGESTED',
@@ -399,124 +375,119 @@ export default function AdminPortalPage() {
   /* ---------------- ADMIN SIGN-IN SCREEN ---------------- */
   if (!adminUser) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-canvas p-4 text-ink sm:p-6">
-        <Card className="w-full max-w-md space-y-5 p-6 sm:p-7">
-          <div className="flex items-center gap-2.5">
-            <PuPulseLogo className="h-9 w-9 shrink-0 shadow-sm" />
-            <div className="flex items-center gap-1.5 text-brand">
-              <Lock className="h-4 w-4" aria-hidden="true" />
-              <span className="text-xs font-bold uppercase tracking-wider">
-                PU-Pulse Command
-              </span>
-            </div>
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-ink">
-              {authView === 'login' ? 'PU-Pulse Command Sign In' : 'Reset Password'}
-            </h1>
-            <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
-              {authView === 'login'
-                ? 'Independent #AI4Elections prototype. Sign in as National, State, or LGA Admin.'
-                : 'Enter your demo email to receive a password reset link.'}
-            </p>
+      <main className="authpage console" data-theme={theme}>
+        <div className="authcard">
+          <div className="head">
+            <Brand />
+            <ConsoleThemeToggle theme={theme} onToggle={toggleTheme} />
           </div>
 
-          {authView === 'login' ? (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <FormField id="admin-email" label="Official email" required>
-                <Input
-                  id="admin-email"
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="admin@pupulse.demo"
-                  autoComplete="username"
-                  aria-required="true"
-                />
-              </FormField>
-              <FormField id="admin-password" label="Password" required>
-                <Input
-                  id="admin-password"
-                  type="password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  autoComplete="current-password"
-                  aria-required="true"
-                />
-              </FormField>
-              {authMsg && <Alert tone="info">{authMsg}</Alert>}
-              {authErr && (
-                <Alert tone="error" heading="Sign in failed">
-                  {authErr}
-                </Alert>
-              )}
-              <Button
-                type="submit"
-                isLoading={authMsg === 'Signing in...'}
-                className="w-full"
-              >
-                Sign In
-              </Button>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setLoginEmail('admin@pupulse.demo');
-                    setLoginPassword('Admin2027!');
-                  }}
-                >
-                  Fill Demo National Admin
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setAuthView('forgot');
-                    setAuthErr('');
-                    setAuthMsg('');
-                  }}
-                >
-                  Forgot Password?
-                </Button>
+          <div className="body">
+            <div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--green)', marginBottom: 4 }}>
+                <Lock size={13} aria-hidden="true" /> PU-Pulse Command
               </div>
-            </form>
-          ) : (
-            <form onSubmit={handleForgot} className="space-y-4">
-              <FormField id="forgot-email" label="Official email" required>
-                <Input
-                  id="forgot-email"
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="admin@pupulse.demo"
-                  autoComplete="email"
-                  aria-required="true"
-                />
-              </FormField>
-              {authMsg && <Alert tone="success">{authMsg}</Alert>}
-              {authErr && (
-                <Alert tone="error" heading="Reset link failed">
-                  {authErr}
-                </Alert>
-              )}
-              <Button type="submit" className="w-full">
-                Send Reset Link
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full"
-                onClick={() => setAuthView('login')}
-              >
-                Back to Sign In
-              </Button>
-            </form>
-          )}
-        </Card>
+              <h1>{authView === 'login' ? 'PU-Pulse Command Sign In' : 'Reset Password'}</h1>
+              <p className="lede" style={{ marginTop: 6 }}>
+                {authView === 'login'
+                  ? 'Independent #AI4Elections prototype. Sign in as National, State, or LGA Admin.'
+                  : 'Enter your demo email to receive a password reset link.'}
+              </p>
+            </div>
+
+            {authView === 'login' ? (
+              <form onSubmit={handleLogin} className="form-grid">
+                <div>
+                  <label htmlFor="admin-email" className="field-label">Official email</label>
+                  <input
+                    id="admin-email"
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="admin@pupulse.demo"
+                    autoComplete="username"
+                    className="input"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="admin-password" className="field-label">Password</label>
+                  <input
+                    id="admin-password"
+                    type="password"
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    autoComplete="current-password"
+                    className="input"
+                  />
+                </div>
+                {authMsg && <div className="callout callout-info">{authMsg}</div>}
+                {authErr && <div className="callout callout-err" role="alert">{authErr}</div>}
+                <button
+                  type="submit"
+                  disabled={authMsg === 'Signing in...'}
+                  className="btn btn-block btn-green"
+                >
+                  {authMsg === 'Signing in...' ? 'Signing in…' : 'Sign in'}
+                </button>
+                <div className="form-row">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ flex: 1 }}
+                    onClick={() => {
+                      setLoginEmail('admin@pupulse.demo');
+                      setLoginPassword('Admin2027!');
+                    }}
+                  >
+                    Fill Demo National Admin
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    onClick={() => {
+                      setAuthView('forgot');
+                      setAuthErr('');
+                      setAuthMsg('');
+                    }}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleForgot} className="form-grid">
+                <div>
+                  <label htmlFor="forgot-email" className="field-label">Official email</label>
+                  <input
+                    id="forgot-email"
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="admin@pupulse.demo"
+                    autoComplete="email"
+                    className="input"
+                  />
+                </div>
+                {authMsg && <div className="callout callout-ok">{authMsg}</div>}
+                {authErr && <div className="callout callout-err" role="alert">{authErr}</div>}
+                <button type="submit" className="btn btn-block btn-green">
+                  Send reset link
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-block btn-outline"
+                  onClick={() => setAuthView('login')}
+                >
+                  Back to sign in
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
       </main>
     );
   }
@@ -590,850 +561,594 @@ export default function AdminPortalPage() {
   const isSuper = adminUser.role === 'SUPER_ADMIN';
   const canCreateSubAdmins = adminUser.role === 'SUPER_ADMIN' || adminUser.role === 'STATE_ICT';
 
-  const navItems = [
-    { id: 'overview', label: 'Overview', icon: BarChart3, show: true },
-    { id: 'breakdown', label: `${hierarchyLevel} Directory`, icon: MapPin, show: true },
-    { id: 'manual', label: 'INEC Guidelines', icon: BookOpen, show: isSuper },
-    { id: 'data', label: 'Polling Units', icon: Upload, show: isSuper },
-    { id: 'officers', label: 'ICT Officers', icon: Users, show: canCreateSubAdmins },
-    { id: 'audit', label: 'Activity Log', icon: ClipboardList, show: true },
-  ].filter((n) => n.show);
+  const commandNav: Array<{ id: typeof activeTab; label: string; count: number; show: boolean }> = [
+    { id: 'overview', label: 'Overview', count: scopedPus.length, show: true },
+    { id: 'breakdown', label: `${hierarchyLevel} Directory`, count: breakdownRows.length, show: true },
+  ];
+
+  const adminNavItems: Array<{ id: typeof activeTab; label: string; count: number; show: boolean }> = [
+    { id: 'manual', label: 'INEC Guidelines', count: manualCount, show: isSuper },
+    { id: 'data', label: 'Polling Units', count: scopedPus.length, show: isSuper },
+    { id: 'officers', label: 'ICT Officers', count: subAdmins.length, show: canCreateSubAdmins },
+    { id: 'audit', label: 'Activity Log', count: cleanActivityLogs.length, show: true },
+  ];
+  const adminNav = adminNavItems.filter((n) => n.show);
+
+  const allNav = [...commandNav, ...adminNav];
 
   return (
-    <div className="h-screen overflow-hidden bg-[#F4F6F8] text-[#111827] flex">
-      {/* MOBILE OVERLAY */}
-      {mobileMenuOpen && (
-        <div
-          onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 bg-black/40 z-30 lg:hidden"
-        />
-      )}
+    <main className="console" data-theme={theme}>
+      <div className="shell">
+        <aside className="side" aria-label="Command navigation">
+          <Brand />
+          <div className="nav-h">Command Hub</div>
+          <ul className="nav nav-main">
+            {commandNav.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={activeTab === item.id ? 'on' : ''}
+                  aria-current={activeTab === item.id ? 'page' : undefined}
+                  onClick={() => setActiveTab(item.id)}
+                >
+                  {item.label} <b>{item.count}</b>
+                </button>
+              </li>
+            ))}
+          </ul>
 
-      {/* DARK EXECUTIVE SIDEBAR */}
-      <aside
-        id="admin-sidebar"
-        className={`fixed lg:static inset-y-0 left-0 z-40 w-60 bg-[#0F172A] text-slate-200 flex flex-col justify-between transition-transform duration-200 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
-      >
-        <div>
-          <div className="h-16 px-5 border-b border-slate-800 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <PuPulseLogo className="h-8 w-8 shrink-0 shadow-sm" />
-              <span className="font-bold tracking-wide text-sm text-white">PU-Pulse Command</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden rounded-control p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-              aria-label="Close navigation menu"
-            >
-              <X className="w-5 h-5" aria-hidden="true" />
-            </button>
-          </div>
+          <div className="nav-h">Administration</div>
+          <ul className="nav nav-main">
+            {adminNav.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={activeTab === item.id ? 'on' : ''}
+                  aria-current={activeTab === item.id ? 'page' : undefined}
+                  onClick={() => setActiveTab(item.id)}
+                >
+                  {item.label} <b>{item.count}</b>
+                </button>
+              </li>
+            ))}
+          </ul>
 
-          <div className="p-4 space-y-6">
-            <div>
-              <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                Command Hub
-              </div>
-              <nav className="space-y-1">
-                {navItems.slice(0, 2).map((item) => {
-                  const Icon = item.icon;
-                  const active = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => {
-                        setActiveTab(item.id as any);
-                        setMobileMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition ${
-                        active
-                          ? 'bg-[#14532D] text-white shadow-sm'
-                          : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" /> {item.label}
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-
-            <div>
-              <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                Administration
-              </div>
-              <nav className="space-y-1">
-                {navItems.slice(2).map((item) => {
-                  const Icon = item.icon;
-                  const active = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => {
-                        setActiveTab(item.id as any);
-                        setMobileMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition ${
-                        active
-                          ? 'bg-[#14532D] text-white shadow-sm'
-                          : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" /> {item.label}
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-          </div>
-        </div>
-
-        <div className="p-4 border-t border-slate-800">
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-900/60 text-xs font-semibold py-2.5 rounded-lg transition"
-          >
-            <LogOut className="w-4 h-4" /> Sign Out
-          </button>
-        </div>
-      </aside>
-
-      {/* MAIN CONTENT SHELL */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        {/* TOP HEADER (LOCKED) */}
-        <header className="h-16 shrink-0 bg-white border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between gap-4 z-20">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden rounded-control p-1.5 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
-              aria-label="Open navigation menu"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="admin-sidebar"
-            >
-              <Menu className="w-5 h-5" aria-hidden="true" />
-            </button>
-            <div>
-              <h1 className="text-sm font-bold text-[#111827]">
-                {navItems.find((n) => n.id === activeTab)?.label || 'Dashboard Overview'}
-              </h1>
-              <p className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">
-                {adminUser.role === 'SUPER_ADMIN'
-                  ? 'National Command Metrics'
-                  : adminUser.role === 'STATE_ICT'
-                  ? `${adminUser.assigned_state} State Operations`
-                  : `${adminUser.assigned_lga} LGA Operations`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="hidden md:block">
-              <label
-                htmlFor="admin-search"
-                className="mb-1 block text-[11px] font-semibold leading-none text-ink-muted"
+          <div className="nav-h">Session</div>
+          <ul className="nav nav-extra">
+            <li>
+              <button
+                type="button"
+                onClick={handleLogout}
+                style={{ width: '100%', textAlign: 'left', color: 'var(--red)' }}
               >
-                Search {hierarchyLevel.toLowerCase()}
-              </label>
-              <div className="flex w-60 items-center gap-2 rounded-control border border-line bg-surface-subtle px-3 py-1.5 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20">
-                <Search className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                <LogOut size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: -2, marginRight: 6 }} />
+                Sign out
+              </button>
+            </li>
+          </ul>
+        </aside>
+
+        <div className="main">
+          <div className="topbar">
+            <div className="crumb">
+              <span>
+                {adminUser.role === 'SUPER_ADMIN'
+                  ? 'National Command'
+                  : adminUser.role === 'STATE_ICT'
+                  ? `${adminUser.assigned_state} State`
+                  : `${adminUser.assigned_lga} LGA`}{' '}
+                /{' '}
+              </span>
+              {allNav.find((n) => n.id === activeTab)?.label || 'Overview'}
+            </div>
+            <div className="meta">
+              <ConsoleThemeToggle theme={theme} onToggle={toggleTheme} />
+              <button
+                type="button"
+                onClick={() => refreshAll(adminUser)}
+                disabled={refreshing}
+                className="btn btn-outline btn-sm"
+                aria-label="Refresh data"
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                {refreshing ? 'Refreshing…' : 'Refresh'}
+              </button>
+              <span>
+                <b>{adminUser.username}</b> · {ROLE_LABELS[adminUser.role]}
+              </span>
+            </div>
+          </div>
+
+          {toast && (
+            <div className="callout callout-ok" role="status">
+              {toast}
+            </div>
+          )}
+
+          {/* TAB 1: EXECUTIVE OVERVIEW */}
+          {activeTab === 'overview' && (
+            <>
+              <div className="kpis">
+                <div className="kpi kpi-lead">
+                  <div className="l">Polling Units</div>
+                  <div className="v">{scopedPus.length.toLocaleString()}</div>
+                  <div className="d">
+                    {onlineCapableCount} 3G/4G · {noNetworkCount} Offline/2G
+                  </div>
+                </div>
+                <div className="kpi">
+                  <div className="l">Field Alerts</div>
+                  <div className="v">{scopedAlerts.length}</div>
+                  <div className="d">
+                    {ratechAlerts} RATECH · {spoAlerts} SPO
+                  </div>
+                </div>
+                <div className={`kpi ${pendingCount > 0 ? 'kpi-warn' : ''}`}>
+                  <div className="l">Response Rate</div>
+                  <div className="v">{responseRate}%</div>
+                  <div className="d">
+                    {respondedCount} of {scopedAlerts.length} responded
+                  </div>
+                </div>
+                <div className="kpi">
+                  <div className="l">No-Network Units</div>
+                  <div className="v">{noNetworkPct}%</div>
+                  <div className="d">{noNetworkCount} PUs rely on 2G SMS</div>
+                </div>
+              </div>
+
+              <div className="split">
+                <section className="panel">
+                  <div className="panel-head">
+                    <h2>Field Support Breakdown</h2>
+                    <span className="sub">Top active {hierarchyLevel.toLowerCase()}s</span>
+                  </div>
+                  {breakdownRows.length === 0 ? (
+                    <p className="empty">No polling unit data available.</p>
+                  ) : (
+                    <div className="table-wrap">
+                      <table className="dtable stack">
+                        <thead>
+                          <tr>
+                            <th>{hierarchyLevel}</th>
+                            <th className="n">PUs</th>
+                            <th className="n">No-Net</th>
+                            <th className="n">Alerts</th>
+                            <th className="n">Responded</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {breakdownRows.slice(0, 6).map((row) => (
+                            <tr key={row.name}>
+                              <td style={{ fontWeight: 600 }}>{row.name}</td>
+                              <td className="n">{row.totalPus}</td>
+                              <td className="n">{row.noNetworkPus}</td>
+                              <td className="n">{row.alerts}</td>
+                              <td className="n ok-text">{row.responded}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  <div className="panel-body" style={{ borderTop: '1px solid var(--rule)' }}>
+                    <div className="form-row">
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => setActiveTab('breakdown')}
+                      >
+                        Full {hierarchyLevel} Directory
+                      </button>
+                      {isSuper && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => setActiveTab('manual')}
+                          >
+                            Upload INEC Guidelines
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => setActiveTab('data')}
+                          >
+                            Upload PU CSV
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </section>
+
+                <section className="panel">
+                  <div className="panel-head">
+                    <h2>Readiness &amp; Public Portal Reach</h2>
+                    <span className="sub">Anonymized counts · zero voter PII</span>
+                  </div>
+                  <div className="panel-body">
+                    <dl className="kv">
+                      <dt>INEC Guidelines</dt>
+                      <dd>{manualCount} live sections synced</dd>
+                      <dt>Voter Guide Signups</dt>
+                      <dd>{voterSignups.toLocaleString()}</dd>
+                      <dt>Ad-Hoc Trainee Signups</dt>
+                      <dd>{traineeSignups.toLocaleString()}</dd>
+                      <dt>RATECH / SPO Split</dt>
+                      <dd>
+                        {ratechAlerts} RATECH · {spoAlerts} SPO ({pendingCount} pending)
+                      </dd>
+                      <dt>ICT Officers</dt>
+                      <dd>{subAdmins.length} active accounts</dd>
+                    </dl>
+                  </div>
+                </section>
+              </div>
+            </>
+          )}
+
+          {/* TAB 2: HIERARCHICAL DIRECTORY */}
+          {activeTab === 'breakdown' && (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>{hierarchyLevel} Directory</h2>
+                <span className="sub">{breakdownRows.length} jurisdictions</span>
+              </div>
+              <div className="panel-body">
                 <input
                   id="admin-search"
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={`Search ${hierarchyLevel.toLowerCase()}...`}
-                  className="w-full bg-transparent text-sm text-slate-700 placeholder:text-ink-faint focus:outline-none"
+                  placeholder={`Search ${hierarchyLevel.toLowerCase()}…`}
+                  className="input"
                 />
+                {breakdownRows.length === 0 ? (
+                  <p className="empty">No {hierarchyLevel.toLowerCase()}s match that search.</p>
+                ) : (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                      gap: 12,
+                    }}
+                  >
+                    {breakdownRows.map((row) => (
+                      <div
+                        key={row.name}
+                        style={{
+                          border: '1px solid var(--rule)',
+                          borderRadius: 6,
+                          padding: 14,
+                          background: 'var(--soft)',
+                          display: 'grid',
+                          gap: 6,
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, fontSize: 15 }}>{row.name}</div>
+                        <div className="mute" style={{ fontSize: 13 }}>
+                          {row.totalPus} PUs · {row.noNetworkPus} offline/2G
+                        </div>
+                        <div style={{ fontSize: 13 }}>
+                          Alerts: <b>{row.alerts}</b> · Responded: <b className="ok-text">{row.responded}</b>
+                          {row.pending > 0 && <> · <span className="warn-text">{row.pending} pending</span></>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => refreshAll(adminUser)}
-              title="Refresh data"
-              aria-label="Refresh data"
-              aria-busy={refreshing || undefined}
-              className="rounded-full border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={refreshing}
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
-
-            <div className="hidden sm:flex items-center gap-2.5 pl-2 border-l border-slate-200">
-              <div className="text-right">
-                <div className="text-xs font-bold text-[#111827]">{adminUser.username}</div>
-                <div className="text-[10px] font-bold uppercase text-[#14532D]">
-                  {ROLE_LABELS[adminUser.role]}
-                </div>
-              </div>
-              <div className="w-8 h-8 rounded-full bg-[#14532D] text-white flex items-center justify-center font-bold text-xs">
-                {adminUser.username.slice(0, 2).toUpperCase()}
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <main className="flex-1 overflow-y-auto px-4 lg:px-8 pb-6">
-          <div className="max-w-7xl w-full mx-auto space-y-4">
-          {toast && (
-            <Alert tone="success" className="font-semibold">
-              {toast}
-            </Alert>
+            </section>
           )}
 
-          {/* TAB 1: EXECUTIVE OVERVIEW */}
-          {activeTab === 'overview' && (
-            <div className="space-y-4">
-              {/* COMPACT KPI CARDS */}
-              <section className="pt-2 pb-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-[#14532D] px-4 py-3 shadow-sm">
-                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    <span>Polling Units</span>
-                    <MapPin className="w-3.5 h-3.5 text-[#14532D]" />
-                  </div>
-                  <div className="text-xl font-bold text-[#111827] mt-1">
-                    {scopedPus.length.toLocaleString()}
-                  </div>
-                  <div className="w-full h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden flex">
-                    <div
-                      className="bg-[#14532D] h-full"
-                      style={{ width: `${100 - noNetworkPct}%` }}
+          {/* TAB 3: INEC GUIDELINES */}
+          {activeTab === 'manual' && isSuper && (
+            <div className="formsplit">
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Upload Official INEC Guidelines</h2>
+                  <span className="sub">.pdf, .txt, .md, or .json</span>
+                </div>
+                <div className="panel-body">
+                  <p className="mute" style={{ fontSize: 14, marginTop: 0 }}>
+                    Documents uploaded here sync directly to PU-Pulse Guide, PU-Pulse Officer, and
+                    PU-Pulse Ward.
+                  </p>
+                  <label className="btn btn-green" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Upload size={15} aria-hidden="true" />
+                    Choose guideline file
+                    <input
+                      type="file"
+                      accept=".pdf,.txt,.md,.json"
+                      onChange={handleManualFileUpload}
+                      style={{ display: 'none' }}
                     />
-                    <div className="bg-amber-500 h-full" style={{ width: `${noNetworkPct}%` }} />
-                  </div>
-                  <div className="flex justify-between text-[10px] font-semibold mt-1">
-                    <span className="text-[#14532D]">{onlineCapableCount} 3G/4G</span>
-                    <span className="text-amber-600">{noNetworkCount} Offline/2G</span>
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-blue-600 px-4 py-3 shadow-sm">
-                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    <span>Field Alerts</span>
-                    <Radio className="w-3.5 h-3.5 text-blue-600" />
-                  </div>
-                  <div className="text-xl font-bold text-[#111827] mt-1">{scopedAlerts.length}</div>
-                  <div className="text-[11px] text-slate-500 mt-1.5 font-medium">
-                    {ratechAlerts} RATECH • {spoAlerts} SPO
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-emerald-500 px-4 py-3 shadow-sm">
-                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    <span>Response Rate</span>
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  </div>
-                  <div className="text-xl font-bold text-emerald-700 mt-1">{responseRate}%</div>
-                  <div className="text-[11px] text-slate-500 mt-1.5 font-medium">
-                    {respondedCount} of {scopedAlerts.length} responded
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-amber-500 px-4 py-3 shadow-sm">
-                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    <span>No-Network Units</span>
-                    <WifiOff className="w-3.5 h-3.5 text-amber-600" />
-                  </div>
-                  <div className="text-xl font-bold text-amber-700 mt-1">{noNetworkPct}%</div>
-                  <div className="text-[11px] text-slate-500 mt-1.5 font-medium">
-                    {noNetworkCount} PUs need 2G SMS / prep
+                  </label>
+                  <div className="mute" style={{ fontSize: 13 }}>
+                    Currently live: <b>{manualCount}</b> guideline sections.
                   </div>
                 </div>
               </section>
 
-              {/* 2-COLUMN EXECUTIVE GRID */}
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {/* LEFT: OPERATIONS BREAKDOWN CARD */}
-                <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h2 className="text-sm font-bold text-[#111827] uppercase tracking-wide">
-                        Field Support Breakdown
-                      </h2>
-                      <p className="text-xs text-slate-400">
-                        Top active {hierarchyLevel.toLowerCase()}s & live response status
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[10px] font-bold uppercase text-slate-400">
-                        Resolution Rate
-                      </div>
-                      <div className="text-sm font-bold text-[#14532D]">{responseRate}%</div>
-                    </div>
-                  </div>
-
-                  {/* Compact Top 4 Rows */}
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-100">
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Uploaded Guideline Files</h2>
+                  <span className="sub">{uploadedManualFiles.length} files</span>
+                </div>
+                {uploadedManualFiles.length === 0 ? (
+                  <p className="empty">Built-in 2026 quick-reference guidelines are active. No custom uploads yet.</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="dtable stack">
+                      <thead>
                         <tr>
-                          <th className="py-2">{hierarchyLevel}</th>
-                          <th className="py-2 text-right">PUs</th>
-                          <th className="py-2 text-right">No-Net</th>
-                          <th className="py-2 text-right">Alerts</th>
-                          <th className="py-2 text-right">Responded</th>
+                          <th>File</th>
+                          <th>Uploaded By</th>
+                          <th>Time</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {breakdownRows.slice(0, 4).map((row) => (
-                          <tr key={row.name}>
-                            <td className="py-3 font-semibold text-[#111827]">{row.name}</td>
-                            <td className="py-3 text-right font-mono text-slate-600">{row.totalPus}</td>
-                            <td className="py-3 text-right font-mono text-amber-600">
-                              {row.noNetworkPus}
+                      <tbody>
+                        {uploadedManualFiles.map((f) => (
+                          <tr key={f.fileName}>
+                            <td style={{ fontWeight: 600 }}>
+                              <FileText size={14} style={{ display: 'inline', verticalAlign: -2 }} /> {f.fileName}
                             </td>
-                            <td className="py-3 text-right font-mono font-bold">{row.alerts}</td>
-                            <td className="py-3 text-right font-mono text-emerald-700 font-semibold">
-                              {row.responded}
+                            <td className="mute">{f.uploadedBy}</td>
+                            <td className="num nowrap">{f.uploadedAt}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* TAB 4: POLLING UNITS CSV */}
+          {activeTab === 'data' && isSuper && (
+            <div className="formsplit">
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Upload Polling Units Register (.csv)</h2>
+                  <span className="sub">{scopedPus.length.toLocaleString()} active units</span>
+                </div>
+                <div className="panel-body">
+                  <p className="mute" style={{ fontSize: 14, marginTop: 0 }}>
+                    Active register spans <b>{states.length}</b> states. Upload a CSV to update or
+                    replace the synthetic dataset.
+                  </p>
+                  <label className="btn btn-green" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Upload size={15} aria-hidden="true" />
+                    Choose CSV file
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={handleCsvUpload}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Uploaded Dataset History</h2>
+                  <span className="sub">{uploadedPuFiles.length} uploads</span>
+                </div>
+                {uploadedPuFiles.length === 0 ? (
+                  <p className="empty">Running on seeded synthetic polling units. No custom CSV uploads yet.</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="dtable stack">
+                      <thead>
+                        <tr>
+                          <th>Dataset</th>
+                          <th>Details</th>
+                          <th>Time</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {uploadedPuFiles.map((f, i) => (
+                          <tr key={i}>
+                            <td style={{ fontWeight: 600 }}>{f.fileName}</td>
+                            <td className="mute">{f.details}</td>
+                            <td className="num nowrap">{f.uploadedAt}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* TAB 5: ICT OFFICERS */}
+          {activeTab === 'officers' && canCreateSubAdmins && (
+            <div className="formsplit">
+              <form onSubmit={handleCreateSubAdmin} className="panel">
+                <div className="panel-head">
+                  <h2>Create ICT Officer Account</h2>
+                  <span className="sub">Hierarchical State / LGA access</span>
+                </div>
+                <div className="panel-body">
+                  <div>
+                    <label htmlFor="off-role" className="field-label">Role</label>
+                    <select
+                      id="off-role"
+                      className="select"
+                      value={newRole}
+                      onChange={(e) => setNewRole(e.target.value as 'STATE_ICT' | 'LGA_ICT')}
+                      disabled={adminUser.role === 'STATE_ICT'}
+                    >
+                      {adminUser.role === 'SUPER_ADMIN' && (
+                        <option value="STATE_ICT">State ICT Officer</option>
+                      )}
+                      <option value="LGA_ICT">LGA ICT Officer</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="off-name" className="field-label">Full name</label>
+                    <input
+                      id="off-name"
+                      type="text"
+                      required
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      placeholder="e.g. Benue State ICT Lead"
+                      className="input"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="off-email" className="field-label">Official email</label>
+                    <input
+                      id="off-email"
+                      type="email"
+                      required
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      placeholder="officer@pupulse.demo"
+                      className="input"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="off-pass" className="field-label">Temporary password (6+ chars)</label>
+                    <input
+                      id="off-pass"
+                      type="password"
+                      required
+                      minLength={6}
+                      value={newPass}
+                      onChange={(e) => setNewPass(e.target.value)}
+                      className="input"
+                    />
+                  </div>
+                  <div className="form-row">
+                    <div>
+                      <label htmlFor="off-state" className="field-label">Assigned State</label>
+                      <select
+                        id="off-state"
+                        className="select"
+                        value={newState}
+                        disabled={Boolean(adminUser.assigned_state)}
+                        onChange={(e) => {
+                          setNewState(e.target.value);
+                          setNewLga('');
+                        }}
+                      >
+                        <option value="">Select state…</option>
+                        {states.map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {newRole === 'LGA_ICT' && (
+                      <div>
+                        <label htmlFor="off-lga" className="field-label">Assigned LGA</label>
+                        <select
+                          id="off-lga"
+                          className="select"
+                          value={newLga}
+                          onChange={(e) => setNewLga(e.target.value)}
+                        >
+                          <option value="">Select LGA…</option>
+                          {newAdminLgas.map((l) => (
+                            <option key={l} value={l}>{l}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                  <button type="submit" className="btn btn-green">
+                    Create ICT officer
+                  </button>
+                </div>
+              </form>
+
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>ICT Officers Directory</h2>
+                  <span className="sub">{subAdmins.length} accounts</span>
+                </div>
+                {subAdmins.length === 0 ? (
+                  <p className="empty">No ICT officer accounts yet.</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="dtable stack">
+                      <thead>
+                        <tr>
+                          <th>Officer</th>
+                          <th>Role</th>
+                          <th>Scope</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {subAdmins.map((u) => (
+                          <tr key={u.id}>
+                            <td className="full">
+                              <div style={{ fontWeight: 600 }}>{u.username}</div>
+                              <div className="mute" style={{ fontSize: 13 }}>{u.email}</div>
+                            </td>
+                            <td>
+                              <span className="tag">{ROLE_LABELS[u.role] || u.role}</span>
+                            </td>
+                            <td className="mute">
+                              {u.assigned_state || 'National'}
+                              {u.assigned_lga ? ` / ${u.assigned_lga}` : ''}
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-
-                  {/* Progress Bar */}
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between text-[11px] font-bold">
-                      <span className="text-emerald-700">RESPONDED ({respondedCount})</span>
-                      <span className="text-rose-600">PENDING ({pendingCount})</span>
-                    </div>
-                    <div className="w-full h-2 bg-rose-100 rounded-full overflow-hidden">
-                      <div
-                        className="bg-emerald-600 h-full transition-all"
-                        style={{ width: `${responseRate}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Highlight Action Banner */}
-                  <div className="bg-[#F4F6F3] border border-[#D1D9D3] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#14532D]">
-                      Monitoring {breakdownRows.length} {hierarchyLevel.toLowerCase()}s across your jurisdiction
-                    </span>
-                    <button
-                      onClick={() => setActiveTab('breakdown')}
-                      className="text-xs font-bold text-[#14532D] hover:underline flex items-center gap-1"
-                    >
-                      View Full {hierarchyLevel} List <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* 3 Mini Sub-Cards */}
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="bg-blue-50/60 border border-blue-100 rounded-lg p-3">
-                      <div className="text-[10px] font-bold uppercase text-blue-600">RATECH Tech</div>
-                      <div className="text-lg font-bold text-[#111827] mt-0.5">{ratechAlerts}</div>
-                    </div>
-                    <div className="bg-emerald-50/60 border border-emerald-100 rounded-lg p-3">
-                      <div className="text-[10px] font-bold uppercase text-emerald-700">SPO Ops</div>
-                      <div className="text-lg font-bold text-[#111827] mt-0.5">{spoAlerts}</div>
-                    </div>
-                    <div className="bg-amber-50/60 border border-amber-100 rounded-lg p-3">
-                      <div className="text-[10px] font-bold uppercase text-amber-700">Manuals Live</div>
-                      <div className="text-lg font-bold text-[#111827] mt-0.5">
-                        {uploadedManualFiles.length || 1}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* RIGHT COLUMN: READINESS & QUICK ACTIONS */}
-                <div className="lg:col-span-5 space-y-6">
-                  <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
-                    <h2 className="text-sm font-bold text-[#111827] uppercase tracking-wide">
-                      Network & Telecom Readiness
-                    </h2>
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs">
-                        <span className="font-semibold text-slate-600">Network Coverage Split</span>
-                        <span className="text-slate-500">
-                          {onlineCapableCount} Online | {noNetworkCount} No-Net/2G
-                        </span>
-                      </div>
-                      <div className="w-full h-2.5 bg-amber-400 rounded-full overflow-hidden">
-                        <div
-                          className="bg-[#14532D] h-full"
-                          style={{ width: `${100 - noNetworkPct}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex justify-between text-xs">
-                        <span className="font-semibold text-slate-600">INEC Guidelines Synced</span>
-                        <span className="text-[#14532D] font-bold">
-                          {manualCount > 0 ? 'Active' : 'Pending'}
-                        </span>
-                      </div>
-                      <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                        <div className="bg-emerald-600 h-full w-full" />
-                      </div>
-                    </div>
-
-                    <div className="border-t border-slate-100 pt-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Public Portal Reach
-                        </span>
-                        <span className="text-[10px] text-slate-400">
-                          Anonymized counts • Zero PII
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="bg-[#F4F6F8] border border-slate-200 rounded-lg p-3">
-                          <div className="text-[10px] font-bold uppercase text-slate-500">
-                            Voter Guide
-                          </div>
-                          <div className="text-lg font-bold text-[#14532D] mt-0.5">
-                            {voterSignups.toLocaleString()}
-                          </div>
-                        </div>
-                        <div className="bg-[#F4F6F8] border border-slate-200 rounded-lg p-3">
-                          <div className="text-[10px] font-bold uppercase text-slate-500">
-                            Ad-Hoc Trainees
-                          </div>
-                          <div className="text-lg font-bold text-blue-700 mt-0.5">
-                            {traineeSignups.toLocaleString()}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* QUICK ACTIONS GRID */}
-                  <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
-                    <h2 className="text-sm font-bold text-[#111827] uppercase tracking-wide">
-                      Quick Actions
-                    </h2>
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        onClick={() => setActiveTab('breakdown')}
-                        className="flex items-center gap-2 p-3 rounded-lg border border-slate-200 hover:border-[#14532D] hover:bg-[#F4F6F3] text-xs font-semibold text-slate-700 transition text-left"
-                      >
-                        <MapPin className="w-4 h-4 text-[#14532D] shrink-0" />
-                        {hierarchyLevel} Directory
-                      </button>
-
-                      {isSuper && (
-                        <button
-                          onClick={() => setActiveTab('manual')}
-                          className="flex items-center gap-2 p-3 rounded-lg border border-slate-200 hover:border-[#14532D] hover:bg-[#F4F6F3] text-xs font-semibold text-slate-700 transition text-left"
-                        >
-                          <BookOpen className="w-4 h-4 text-[#14532D] shrink-0" />
-                          INEC Guidelines
-                        </button>
-                      )}
-
-                      {isSuper && (
-                        <button
-                          onClick={() => setActiveTab('data')}
-                          className="flex items-center gap-2 p-3 rounded-lg border border-slate-200 hover:border-[#14532D] hover:bg-[#F4F6F3] text-xs font-semibold text-slate-700 transition text-left"
-                        >
-                          <Upload className="w-4 h-4 text-[#14532D] shrink-0" />
-                          Polling Units
-                        </button>
-                      )}
-
-                      {canCreateSubAdmins && (
-                        <button
-                          onClick={() => setActiveTab('officers')}
-                          className="flex items-center gap-2 p-3 rounded-lg border border-slate-200 hover:border-[#14532D] hover:bg-[#F4F6F3] text-xs font-semibold text-slate-700 transition text-left"
-                        >
-                          <Users className="w-4 h-4 text-[#14532D] shrink-0" />
-                          ICT Officers
-                        </button>
-                      )}
-
-                      <button
-                        onClick={() => setActiveTab('audit')}
-                        className="flex items-center gap-2 p-3 rounded-lg border border-slate-200 hover:border-[#14532D] hover:bg-[#F4F6F3] text-xs font-semibold text-slate-700 transition text-left"
-                      >
-                        <ClipboardList className="w-4 h-4 text-[#14532D] shrink-0" />
-                        Activity Log
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                )}
               </section>
             </div>
           )}
 
-          {/* TAB 2: FULL STATE / LGA / WARD DIRECTORY (CARD GRID + TABLE) */}
-          {activeTab === 'breakdown' && (
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-[#111827]">
-                  All {hierarchyLevel}s ({breakdownRows.length})
-                </h2>
-                <button
-                  onClick={() => setActiveTab('overview')}
-                  className="text-xs font-semibold text-[#14532D] hover:underline"
-                >
-                  ← Back to Overview
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {breakdownRows.map((row) => (
-                  <div
-                    key={row.name}
-                    className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-sm text-[#111827]">{row.name}</span>
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#E9EFEA] text-[#14532D]">
-                        {row.totalPus} PUs
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 text-center bg-[#F4F6F8] rounded-lg p-2.5 text-xs">
-                      <div>
-                        <div className="text-[10px] text-slate-400">No-Net</div>
-                        <div className="font-bold text-amber-600">{row.noNetworkPus}</div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] text-slate-400">Alerts</div>
-                        <div className="font-bold text-[#111827]">{row.alerts}</div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] text-slate-400">Responded</div>
-                        <div className="font-bold text-emerald-700">{row.responded}</div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* TAB 3: INEC GUIDELINES (WITH EXACT LIST OF UPLOADED FILES) */}
-          {activeTab === 'manual' && isSuper && (
-            <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-5">
-              <div>
-                <h2 className="text-sm font-bold text-[#111827]">
-                  Official INEC Regulations & Guidelines
-                </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Upload official INEC documents (.pdf or .txt). All uploaded files are automatically synced to PU-Pulse Guide, PU-Pulse Officer, and PU-Pulse Ward.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <label htmlFor="manual-file" className="block text-sm font-semibold text-ink">
-                  Upload INEC guideline file
-                </label>
-                <input
-                  id="manual-file"
-                  type="file"
-                  accept=".pdf,.txt,.md,.json"
-                  onChange={handleManualFileUpload}
-                  aria-describedby="manual-file-hint"
-                  className="block w-full text-sm text-ink-secondary file:mr-4 file:rounded-control file:border-0 file:bg-brand file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-                />
-                <p id="manual-file-hint" className="text-xs text-ink-muted">
-                  Accepted formats: PDF, TXT, MD, or JSON. Uploads sync to all field apps.
-                </p>
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 space-y-2.5">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Uploaded Documents ({uploadedManualFiles.length + 1})
-                </div>
-
-                {uploadedManualFiles.map((f) => (
-                  <div
-                    key={f.fileName}
-                    className="flex flex-wrap items-center justify-between gap-2 bg-[#F4F6F8] border border-slate-200 rounded-lg px-4 py-3 text-xs"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <FileText className="w-4 h-4 text-[#14532D] shrink-0" />
-                      <span className="font-semibold text-[#111827] truncate">{f.fileName}</span>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-[11px] text-slate-500">
-                        Uploaded {f.uploadedAt} by {f.uploadedBy}
-                      </span>
-                      <span className="text-[11px] text-emerald-700 font-semibold">Active</span>
-                    </div>
-                  </div>
-                ))}
-
-                <div className="flex items-center justify-between bg-[#F4F6F8] border border-slate-200 rounded-lg px-4 py-3 text-xs">
-                  <div className="flex items-center gap-2.5">
-                    <FileText className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span className="font-semibold text-slate-700">
-                      INEC Core Election Day Quick-Reference (Built-in)
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-emerald-700 font-semibold">Active</span>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* TAB 4: POLLING UNITS (WITH UPLOADED REGISTER HISTORY) */}
-          {activeTab === 'data' && isSuper && (
-            <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-5">
-              <div>
-                <h2 className="text-sm font-bold text-[#111827]">Polling Units Register (.csv)</h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Active Polling Units loaded: <strong>{pus.length.toLocaleString()}</strong> across{' '}
-                  <strong>{states.length}</strong> states.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <label htmlFor="csv-file" className="block text-sm font-semibold text-ink">
-                  Upload polling units register
-                </label>
-                <input
-                  id="csv-file"
-                  type="file"
-                  accept=".csv"
-                  onChange={handleCsvUpload}
-                  aria-describedby="csv-file-hint"
-                  className="block w-full text-sm text-ink-secondary file:mr-4 file:rounded-control file:border-0 file:bg-brand file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-                />
-                <p id="csv-file-hint" className="text-xs text-ink-muted">
-                  CSV upload replaces the active polling unit register for this prototype dataset.
-                </p>
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 space-y-2.5">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Active Polling Unit Datasets
-                </div>
-                {uploadedPuFiles.map((f, idx) => (
-                  <div
-                    key={idx}
-                    className="flex flex-wrap items-center justify-between gap-2 bg-[#F4F6F8] border border-slate-200 rounded-lg px-4 py-3 text-xs"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <FileText className="w-4 h-4 text-[#14532D]" />
-                      <span className="font-semibold text-[#111827]">{f.fileName}</span>
-                    </div>
-                    <span className="text-[11px] text-slate-500">
-                      {f.details} • {f.uploadedAt}
-                    </span>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between bg-[#F4F6F8] border border-slate-200 rounded-lg px-4 py-3 text-xs">
-                  <div className="flex items-center gap-2.5">
-                    <FileText className="w-4 h-4 text-slate-400" />
-                    <span className="font-semibold text-slate-700">
-                      polling_units_synthetic.csv (Prototype Dataset)
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-emerald-700 font-semibold">
-                    {pus.length} units active
-                  </span>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* TAB 5: ICT OFFICERS */}
-          {activeTab === 'officers' && canCreateSubAdmins && (
-            <section className="space-y-4">
-              <form
-                onSubmit={handleCreateSubAdmin}
-                className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4"
-              >
-                <div>
-                  <h2 className="text-sm font-bold text-[#111827]">
-                    Add State or LGA ICT Officer
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Create a scoped command account for a state or local government area.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <FormField id="new-officer-name" label="Officer full name" required>
-                    <Input
-                      id="new-officer-name"
-                      type="text"
-                      value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
-                      placeholder="e.g. Amina Bello"
-                      autoComplete="name"
-                      aria-required="true"
-                    />
-                  </FormField>
-                  <FormField id="new-officer-email" label="Official email" required>
-                    <Input
-                      id="new-officer-email"
-                      type="email"
-                      value={newEmail}
-                      onChange={(e) => setNewEmail(e.target.value)}
-                      placeholder="officer@pupulse.demo"
-                      autoComplete="email"
-                      aria-required="true"
-                    />
-                  </FormField>
-                  <FormField
-                    id="new-officer-password"
-                    label="Temporary password"
-                    hint="At least 6 characters."
-                    required
-                  >
-                    <Input
-                      id="new-officer-password"
-                      type="password"
-                      value={newPass}
-                      onChange={(e) => setNewPass(e.target.value)}
-                      placeholder="Enter a temporary password"
-                      autoComplete="new-password"
-                      aria-required="true"
-                      aria-describedby={getFieldDescribedBy('new-officer-password', {
-                        hint: true,
-                      })}
-                    />
-                  </FormField>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <FormField id="new-officer-role" label="Officer role" required>
-                    <Select
-                      id="new-officer-role"
-                      value={newRole}
-                      onChange={(e) => setNewRole(e.target.value as 'STATE_ICT' | 'LGA_ICT')}
-                      aria-required="true"
-                    >
-                      {isSuper && <option value="STATE_ICT">State ICT Officer</option>}
-                      <option value="LGA_ICT">LGA ICT Officer</option>
-                    </Select>
-                  </FormField>
-                  <FormField id="new-officer-state" label="Assigned state" required>
-                    <Select
-                      id="new-officer-state"
-                      value={newState}
-                      disabled={Boolean(adminUser.assigned_state)}
-                      onChange={(e) => {
-                        setNewState(e.target.value);
-                        setNewLga('');
-                      }}
-                      aria-required="true"
-                    >
-                      <option value="">Assign state...</option>
-                      {states.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </Select>
-                  </FormField>
-                  {newRole === 'LGA_ICT' && (
-                    <FormField id="new-officer-lga" label="Assigned LGA" required>
-                      <Select
-                        id="new-officer-lga"
-                        value={newLga}
-                        disabled={!newState}
-                        onChange={(e) => setNewLga(e.target.value)}
-                        aria-required="true"
-                      >
-                        <option value="">Assign LGA...</option>
-                        {newAdminLgas.map((l) => (
-                          <option key={l} value={l}>
-                            {l}
-                          </option>
-                        ))}
-                      </Select>
-                    </FormField>
-                  )}
-                  <div className="flex items-end">
-                    <Button type="submit" className="w-full">
-                      Create Officer
-                    </Button>
-                  </div>
-                </div>
-              </form>
-
-              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F8FAFC] text-slate-500 border-b border-slate-200">
-                    <tr>
-                      <th className="p-3.5">Officer Name</th>
-                      <th className="p-3.5">Email</th>
-                      <th className="p-3.5">Role</th>
-                      <th className="p-3.5">Jurisdiction</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {subAdmins.map((u) => (
-                      <tr key={u.id}>
-                        <td className="p-3.5 font-semibold text-[#111827]">{u.username}</td>
-                        <td className="p-3.5 font-mono text-slate-600">{u.email}</td>
-                        <td className="p-3.5 text-[#14532D] font-semibold">
-                          {ROLE_LABELS[u.role] || u.role}
-                        </td>
-                        <td className="p-3.5 text-slate-500">
-                          {u.assigned_state || 'National'}{' '}
-                          {u.assigned_lga ? `• ${u.assigned_lga}` : ''}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-
-          {/* TAB 6: CLEAN OPERATIONAL ACTIVITY LOG */}
+          {/* TAB 6: ACTIVITY LOG */}
           {activeTab === 'audit' && (
-            <section className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-              <div className="px-5 py-3.5 border-b border-slate-200">
-                <h2 className="text-sm font-bold text-[#111827]">Operational Activity Log</h2>
-                <p className="text-xs text-slate-400">
-                  Tracks urgent field escalations, officer responses, and official INEC updates
-                </p>
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Operational Activity Log</h2>
+                <span className="sub">{cleanActivityLogs.length} high-signal events</span>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F8FAFC] text-slate-500 border-b border-slate-200">
-                    <tr>
-                      <th className="p-3.5">Date & Time</th>
-                      <th className="p-3.5">Role</th>
-                      <th className="p-3.5">Event</th>
-                      <th className="p-3.5">Details</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {cleanActivityLogs.length === 0 ? (
+              {cleanActivityLogs.length === 0 ? (
+                <p className="empty">No operational activity recorded yet.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="dtable stack">
+                    <thead>
                       <tr>
-                        <td colSpan={4} className="p-8 text-center text-slate-400">
-                          No operational events logged yet.
-                        </td>
+                        <th>Time</th>
+                        <th>Officer</th>
+                        <th>Activity</th>
+                        <th>Details</th>
                       </tr>
-                    ) : (
-                      cleanActivityLogs.map((l) => (
-                        <tr key={l.id} className="hover:bg-slate-50">
-                          <td className="p-3.5 font-mono text-slate-500 whitespace-nowrap">
+                    </thead>
+                    <tbody>
+                      {cleanActivityLogs.map((l) => (
+                        <tr key={l.id}>
+                          <td className="num nowrap">
                             {l.timestamp_utc.replace('T', ' ').slice(0, 16)}
                           </td>
-                          <td className="p-3.5 font-semibold text-[#14532D] whitespace-nowrap">
-                            {l.officerLabel}
+                          <td>
+                            <span className="tag">{l.officerLabel}</span>
                           </td>
-                          <td className="p-3.5 font-medium text-[#111827] whitespace-nowrap">
-                            {l.activityLabel}
-                          </td>
-                          <td className="p-3.5 text-slate-600">{l.cleanDetails}</td>
+                          <td style={{ fontWeight: 600 }}>{l.activityLabel}</td>
+                          <td className="mute full">{l.cleanDetails}</td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
           )}
-          </div>
-        </main>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

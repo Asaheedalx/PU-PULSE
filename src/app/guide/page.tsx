@@ -2,28 +2,19 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Wifi,
-  WifiOff,
-  Send,
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   GraduationCap,
   HelpCircle,
-  Users,
   LogOut,
-  ArrowLeft,
+  Send,
+  Users,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
-import {
-  Button,
-  Card,
-  FormField,
-  getFieldDescribedBy,
-  Input,
-  Textarea,
-  Alert,
-  Badge,
-} from '@/components/ui';
+import { Brand, LogoMark } from '@/components/pu-pulse-logo';
 import { GuideItem, OFFLINE_INEC_GUIDE } from '@/lib/offline-guide';
-import { PuPulseLogo } from '@/components/pu-pulse-logo';
 
 const MANUAL_CACHE_KEY = 'pupulse_cached_manual_v1';
 const SESSION_KEY = 'pupulse_field_session_v1';
@@ -36,12 +27,20 @@ interface GuideSession {
   username?: string;
 }
 
+const QUICK_VOTER_TOPICS = [
+  'What time does voting start and close?',
+  'Can I vote with a downloadable copy of my PVC?',
+  'What happens if BVAS fails to read my fingerprint?',
+  'What if I accidentally spoil my ballot paper?',
+  'Can I stay at the polling unit after casting my vote?',
+  'Who gets priority voting on the queue?',
+];
+
 export default function PuPulseGuidePage() {
   const [session, setSession] = useState<GuideSession | null>(null);
   const [selectedPortal, setSelectedPortal] = useState<UserRole | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(true);
 
-  // Email Auth State (Voter & Trainee)
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -50,7 +49,6 @@ export default function PuPulseGuidePage() {
   const [authError, setAuthError] = useState('');
   const [authNotice, setAuthNotice] = useState('');
 
-  // Manual & Q&A State
   const [manualItems, setManualItems] = useState<GuideItem[]>(OFFLINE_INEC_GUIDE);
   const [questionText, setQuestionText] = useState('');
   const [chatHistory, setChatHistory] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([]);
@@ -125,7 +123,6 @@ export default function PuPulseGuidePage() {
     localStorage.removeItem(SESSION_KEY);
   }
 
-  /* ---------------- VOTER / TRAINEE EMAIL AUTH ---------------- */
   async function handleEmailAuth(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedPortal) return;
@@ -205,7 +202,6 @@ export default function PuPulseGuidePage() {
     });
   }
 
-  /* ---------------- ONLINE AI CHAT HANDLER ---------------- */
   async function handleAsk() {
     if (!questionText.trim() || !session) return;
     if (!isOnline) {
@@ -254,52 +250,93 @@ export default function PuPulseGuidePage() {
   /* ---------------- 1. WELCOME PORTAL CHOOSER ---------------- */
   if (!session && !selectedPortal) {
     return (
-      <main className="min-h-screen bg-[#F4F6F3] text-[#111827] flex items-center justify-center p-6">
-        <div className="max-w-3xl w-full space-y-6">
-          <div className="text-center space-y-2">
-            <PuPulseLogo className="mx-auto h-11 w-11 shadow-sm" />
-            <div className="inline-flex items-center gap-2 bg-[#E9EFEA] text-[#14532D] px-3 py-1 rounded-full text-xs font-bold">
-              #AI4Elections Prototype • PU-Pulse Guide
-            </div>
-            <h1 className="text-2xl font-bold text-[#111827]">Welcome to PU-Pulse Guide</h1>
-            <p className="text-sm text-slate-600 max-w-lg mx-auto">
-              Select how you are using PU-Pulse today.
-            </p>
-            <p className="text-[11px] text-slate-400 max-w-md mx-auto">
-              Independent prototype grounded in public electoral guidelines. Not an official INEC portal or approved for operational deployment.
-            </p>
+      <main className="authpage">
+        <div className="authcard authcard-wide" style={{ maxWidth: 680 }}>
+          <div className="head">
+            <Brand />
+            <span className="status-chip">
+              <i className="dot" />
+              #AI4Elections · Public Guide
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto">
-            <button
-              type="button"
-              onClick={() => setSelectedPortal('voter')}
-              className="rounded-xl border border-[#E2E8E4] bg-white p-6 text-left space-y-3 shadow-sm transition hover:border-[#14532D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2"
-            >
-              <div className="w-10 h-10 rounded-lg bg-[#E9EFEA] text-[#14532D] flex items-center justify-center">
-                <Users className="w-5 h-5" />
-              </div>
-              <h2 className="text-base font-bold text-[#111827]">Voter Guide</h2>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                For citizens. Sign in with email to ask questions about voting hours, PVC, BVAS, and your rights.
+          <div className="body">
+            <div>
+              <h1>Welcome to PU-Pulse Guide</h1>
+              <p className="lede" style={{ marginTop: 6 }}>
+                Select how you are using PU-Pulse today. Grounded strictly in uploaded 2026
+                electoral guidelines.
               </p>
-              <div className="text-xs font-semibold text-[#14532D] pt-1">Sign In / Register →</div>
-            </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setSelectedPortal('trainee')}
-              className="rounded-xl border border-[#E2E8E4] bg-white p-6 text-left space-y-3 shadow-sm transition hover:border-[#14532D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2"
-            >
-              <div className="w-10 h-10 rounded-lg bg-[#E9EFEA] text-[#14532D] flex items-center justify-center">
-                <GraduationCap className="w-5 h-5" />
-              </div>
-              <h2 className="text-base font-bold text-[#111827]">Ad-Hoc Staff Training</h2>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                For prospective POs &amp; APOs. Sign in with email to practice official polling procedures.
-              </p>
-              <div className="text-xs font-semibold text-[#14532D] pt-1">Sign In / Register →</div>
-            </button>
+            <div className="route-list">
+              <button
+                type="button"
+                onClick={() => setSelectedPortal('voter')}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto',
+                  alignItems: 'center',
+                  gap: '4px 16px',
+                  padding: '16px 18px',
+                  textAlign: 'left',
+                  background: 'var(--bg)',
+                  border: '1px solid var(--rule)',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  color: 'inherit',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16 }}>
+                    <Users size={18} style={{ color: 'var(--green)' }} aria-hidden="true" />
+                    Voter Guide
+                  </div>
+                  <div className="mute" style={{ fontSize: 14, marginTop: 4 }}>
+                    For citizens. Sign in with email to ask questions about voting hours, PVC, BVAS,
+                    and your rights.
+                  </div>
+                </div>
+                <ArrowRight size={20} style={{ color: 'var(--green)' }} aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedPortal('trainee')}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto',
+                  alignItems: 'center',
+                  gap: '4px 16px',
+                  padding: '16px 18px',
+                  textAlign: 'left',
+                  background: 'var(--bg)',
+                  border: '1px solid var(--rule)',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  color: 'inherit',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16 }}>
+                    <GraduationCap size={18} style={{ color: 'var(--green)' }} aria-hidden="true" />
+                    Ad-Hoc Staff Training
+                  </div>
+                  <div className="mute" style={{ fontSize: 14, marginTop: 4 }}>
+                    For prospective POs &amp; APOs. Sign in with email to practice official polling
+                    unit procedures.
+                  </div>
+                </div>
+                <ArrowRight size={20} style={{ color: 'var(--green)' }} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="foot">
+            <span>
+              Independent prototype grounded in public electoral guidelines. Not an official INEC
+              portal.
+            </span>
           </div>
         </div>
       </main>
@@ -309,33 +346,37 @@ export default function PuPulseGuidePage() {
   /* ---------------- 2. SIGN-IN / REGISTER SCREEN ---------------- */
   if (!session && selectedPortal) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-canvas p-4 text-ink sm:p-6">
-        <Card className="w-full max-w-md space-y-5 p-6 sm:p-7">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="-ml-2"
-            onClick={() => {
-              setSelectedPortal(null);
-              setAuthError('');
-              setAuthNotice('');
-            }}
-          >
-            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Back
-          </Button>
+      <main className="authpage">
+        <div className="authcard">
+          <div className="head">
+            <Brand />
+            <span className="status-chip">
+              {selectedPortal === 'voter' ? 'Voter guide' : 'Ad-hoc training'}
+            </span>
+          </div>
 
-          <div className="flex items-center gap-2.5">
-            <PuPulseLogo className="h-9 w-9 shrink-0 shadow-sm" />
+          <div className="body">
             <div>
-              <h1 className="text-xl font-bold text-ink">
+              <button
+                type="button"
+                className="link"
+                style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, marginBottom: 8 }}
+                onClick={() => {
+                  setSelectedPortal(null);
+                  setAuthError('');
+                  setAuthNotice('');
+                }}
+              >
+                <ArrowLeft size={14} aria-hidden="true" /> Choose role
+              </button>
+              <h1>
                 {authMode === 'forgot'
-                  ? 'Reset Your Password'
+                  ? 'Reset your password'
                   : selectedPortal === 'voter'
                   ? 'PU-Pulse Voter Guide'
                   : 'Ad-Hoc Staff Training'}
               </h1>
-              <p className="mt-0.5 text-sm leading-relaxed text-ink-secondary">
+              <p className="lede" style={{ marginTop: 4 }}>
                 {authMode === 'login'
                   ? 'Sign in with your email to continue.'
                   : authMode === 'register'
@@ -343,119 +384,127 @@ export default function PuPulseGuidePage() {
                   : 'Enter your email address to receive a password reset link.'}
               </p>
             </div>
-          </div>
 
-          <form onSubmit={handleEmailAuth} className="space-y-4">
-            {authMode === 'register' && (
-              <FormField
-                id="field-name"
-                label="Full name"
-                hint="Optional; defaults to your email prefix."
-              >
-                <Input
-                  id="field-name"
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Your name"
-                  autoComplete="name"
-                  aria-describedby={getFieldDescribedBy('field-name', { hint: true })}
-                />
-              </FormField>
-            )}
-            <FormField id="field-email" label="Email address" required>
-              <Input
-                id="field-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                autoComplete="email"
-                aria-required="true"
-              />
-            </FormField>
-            {authMode !== 'forgot' && (
-              <>
-                <FormField
-                  id="field-password"
-                  label="Password"
-                  hint="At least 6 characters."
+            <form onSubmit={handleEmailAuth} className="form-grid">
+              {authMode === 'register' && (
+                <div>
+                  <label htmlFor="field-name" className="field-label">
+                    Full name
+                  </label>
+                  <input
+                    id="field-name"
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Your name"
+                    autoComplete="name"
+                    className="input"
+                  />
+                  <p className="field-hint">Optional; defaults to your email prefix.</p>
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="field-email" className="field-label">
+                  Email address
+                </label>
+                <input
+                  id="field-email"
+                  type="email"
                   required
-                >
-                  <Input
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  className="input"
+                />
+              </div>
+
+              {authMode !== 'forgot' && (
+                <div>
+                  <label htmlFor="field-password" className="field-label">
+                    Password
+                  </label>
+                  <input
                     id="field-password"
                     type="password"
+                    required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
                     autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
-                    aria-required="true"
-                    aria-describedby={getFieldDescribedBy('field-password', { hint: true })}
+                    className="input"
                   />
-                </FormField>
-                {authMode === 'login' && (
-                  <div className="-mt-2 text-right">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setAuthMode('forgot');
-                        setAuthError('');
-                        setAuthNotice('');
-                      }}
-                    >
-                      Forgot password?
-                    </Button>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                    <span className="field-hint" style={{ margin: 0 }}>At least 6 characters.</span>
+                    {authMode === 'login' && (
+                      <button
+                        type="button"
+                        className="link"
+                        style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 13 }}
+                        onClick={() => {
+                          setAuthMode('forgot');
+                          setAuthError('');
+                          setAuthNotice('');
+                        }}
+                      >
+                        Forgot password?
+                      </button>
+                    )}
                   </div>
-                )}
-              </>
-            )}
-            {authError && (
-              <Alert tone="error" heading="Unable to continue">
-                {authError}
-              </Alert>
-            )}
-            {authNotice && <Alert tone="success">{authNotice}</Alert>}
-            <Button type="submit" isLoading={authLoading} className="w-full">
-              {authLoading
-                ? 'Please wait...'
-                : authMode === 'login'
-                ? 'Sign In'
-                : authMode === 'register'
-                ? 'Create Account'
-                : 'Send Reset Link'}
-            </Button>
-          </form>
+                </div>
+              )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setAuthMode(authMode === 'login' ? 'register' : 'login');
-                setAuthError('');
-                setAuthNotice('');
-              }}
-            >
-              {authMode === 'login' ? 'Need an account? Sign Up' : 'Back to Sign In'}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => handleDemoEmailLogin(selectedPortal)}
-            >
-              Demo Sign In
-            </Button>
+              {authError && (
+                <div className="callout callout-err" role="alert">
+                  {authError}
+                </div>
+              )}
+              {authNotice && (
+                <div className="callout callout-ok" role="status">
+                  {authNotice}
+                </div>
+              )}
+
+              <button type="submit" disabled={authLoading} className="btn btn-block btn-green">
+                {authLoading
+                  ? 'Please wait…'
+                  : authMode === 'login'
+                  ? 'Sign in'
+                  : authMode === 'register'
+                  ? 'Create account'
+                  : 'Send reset link'}
+              </button>
+            </form>
+
+            <div className="form-row" style={{ borderTop: '1px solid var(--rule)', paddingTop: 14 }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ flex: 1 }}
+                onClick={() => {
+                  setAuthMode(authMode === 'login' ? 'register' : 'login');
+                  setAuthError('');
+                  setAuthNotice('');
+                }}
+              >
+                {authMode === 'login' ? 'Need an account? Sign up' : 'Back to sign in'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => handleDemoEmailLogin(selectedPortal)}
+              >
+                Demo sign in
+              </button>
+            </div>
           </div>
-        </Card>
+        </div>
       </main>
     );
   }
 
-  /* ---------------- 3. ACTIVE VOTER / TRAINEE WORKSPACE ---------------- */
+  /* ---------------- 3. ACTIVE VOTER / TRAINEE WORKSPACE (SUNLIGHT-FIRST) ---------------- */
   const activeSession = session!;
   const roleTitle =
     activeSession.role === 'voter' ? 'PU-Pulse Voter Guide' : 'PU-Pulse Ad-Hoc Training';
@@ -465,89 +514,91 @@ export default function PuPulseGuidePage() {
       : `Trainee: ${activeSession.username || activeSession.email}`;
 
   return (
-    <main className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#F4F6F3] text-[#111827]">
-      <header className="shrink-0 border-b border-line bg-surface px-4 py-3 sm:px-6">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <PuPulseLogo className="h-8 w-8 shrink-0 shadow-sm" />
-            <div className="min-w-0">
-              <h1 className="break-words text-sm font-bold text-ink">{roleTitle}</h1>
-              <p className="text-xs text-ink-muted">{roleSubtitle}</p>
-            </div>
+    <main className="fieldapp">
+      <header className="f-head">
+        <div className="f-head-in">
+          <div>
+            <Brand pulse="#5fd08f" />
+            <div className="f-pu">{roleTitle}</div>
+            <div className="f-sub">{roleSubtitle}</div>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              role="status"
-              aria-live="polite"
-              tone={isOnline ? 'success' : 'warning'}
-              icon={isOnline ? Wifi : WifiOff}
+          <div className="f-head-actions">
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="f-head-link"
+              style={{ background: 'none', border: '1px solid rgba(255,255,255,0.28)', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              {isOnline ? 'Online' : 'Offline'}
-            </Badge>
-
-            <Button type="button" variant="secondary" size="sm" onClick={handleSignOut}>
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Sign Out
-            </Button>
+              <LogOut size={14} aria-hidden="true" /> Sign out
+            </button>
           </div>
         </div>
       </header>
 
-      <div className="mx-auto grid w-full max-w-5xl grid-cols-1 items-start gap-6 px-4 pt-6 pb-6 sm:px-6 lg:grid-cols-12">
-        {/* LEFT COLUMN (7 cols): Interactive Grounded AI Chat */}
-        <div className="lg:col-span-7">
-          <section className="bg-white border border-[#E2E8E4] rounded-xl flex flex-col h-[calc(100vh-120px)] shadow-sm overflow-hidden">
-            {/* Chat Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-subtle px-4 py-3 sm:px-5">
-              <div className="flex min-w-0 items-center gap-2 text-sm font-bold text-ink">
-                <HelpCircle className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-                <span className="min-w-0 break-words">
-                  {activeSession.role === 'voter'
-                    ? 'PU-Pulse Voter Assistant'
-                    : 'PU-Pulse Ad-Hoc Training Assistant'}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge
-                  role="status"
-                  aria-live="polite"
-                  tone={isOnline ? 'success' : 'warning'}
-                  icon={isOnline ? Wifi : WifiOff}
-                >
-                  {isOnline ? 'Chat online' : 'Chat offline'}
-                </Badge>
-                <Button
-                  type="button"
-                  variant="subtle"
-                  size="sm"
-                  onClick={() => {
-                    setChatHistory([]);
-                    setAskError('');
-                    setQuestionText('');
-                  }}
-                >
-                  + New Chat
-                </Button>
-              </div>
+      <div className={`f-conn ${isOnline ? 'on' : 'off'}`} role="status" aria-live="polite">
+        <div className="f-conn-in">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            {isOnline ? <Wifi size={14} aria-hidden="true" /> : <WifiOff size={14} aria-hidden="true" />}
+            {isOnline ? 'Online · Grounded INEC AI active' : 'Offline · Internet required for AI chat'}
+          </span>
+          <span>Zero voter PII stored</span>
+        </div>
+      </div>
+
+      <div className="f-wrap">
+        {/* LEFT COLUMN: Interactive Grounded AI Chat */}
+        <div className="f-col">
+          <section className="f-card" style={{ display: 'flex', flexDirection: 'column', minHeight: 540 }}>
+            <div className="f-card-head">
+              <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <HelpCircle size={17} aria-hidden="true" />
+                {activeSession.role === 'voter'
+                  ? 'PU-Pulse Voter Assistant'
+                  : 'PU-Pulse Ad-Hoc Training Assistant'}
+              </h2>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  setChatHistory([]);
+                  setAskError('');
+                  setQuestionText('');
+                }}
+              >
+                + New chat
+              </button>
             </div>
 
-            {/* Scrollable Messages Area */}
-            <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+            <div
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+                padding: 16,
+                overflowY: 'auto',
+                maxHeight: 460,
+                background: '#fafbf9',
+              }}
+            >
               {!isOnline && (
-                <Alert tone="warning" heading="You are offline">
-                  An internet connection is required for Voter Guide and Ad-Hoc Training. Existing
-                  messages remain visible.
-                </Alert>
+                <div className="callout callout-warn" style={{ fontSize: 13 }}>
+                  <strong>You are offline.</strong> An internet connection is required for Voter
+                  Guide and Ad-Hoc Training. Existing messages remain visible.
+                </div>
               )}
+
               {chatHistory.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-2">
-                  <PuPulseLogo className="h-10 w-10 shadow-sm" />
-                  <h2 className="text-sm font-bold text-[#111827]">
+                <div style={{ margin: 'auto', textAlign: 'center', padding: '24px 12px', maxWidth: 400 }}>
+                  <div style={{ display: 'inline-flex', padding: 10, borderRadius: 8, background: '#15171a', color: '#fff', marginBottom: 10 }}>
+                    <LogoMark size={24} pulse="#5fd08f" />
+                  </div>
+                  <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>
                     {activeSession.role === 'voter'
                       ? 'Ask anything about voting in Nigeria'
                       : 'Practice official INEC Polling Unit procedures'}
-                  </h2>
-                  <p className="text-xs text-slate-500 max-w-sm">
+                  </h3>
+                  <p className="f-note">
                     {activeSession.role === 'voter'
                       ? 'Try: "Can I vote with a downloadable copy of my PVC?" or "What happens if I accidentally spoil my ballot paper?"'
                       : 'Try: "What are my duties as APO III?" or "How should the polling unit be arranged?"'}
@@ -557,54 +608,68 @@ export default function PuPulseGuidePage() {
                 chatHistory.map((msg, i) => (
                   <div
                     key={i}
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    style={{
+                      alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
+                      maxWidth: '86%',
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      fontSize: 14,
+                      lineHeight: 1.5,
+                      whiteSpace: 'pre-line',
+                      wordBreak: 'break-word',
+                      background: msg.role === 'user' ? 'var(--green)' : '#ffffff',
+                      color: msg.role === 'user' ? '#ffffff' : 'var(--ink)',
+                      border: msg.role === 'user' ? 'none' : '1px solid #c9cdd2',
+                    }}
                   >
-                    <div
-                      className={`max-w-[85%] break-words rounded-xl px-4 py-3 text-xs whitespace-pre-line leading-relaxed ${
-                        msg.role === 'user'
-                          ? 'bg-[#14532D] text-white'
-                          : 'bg-[#F4F6F3] text-slate-800 border border-[#E2E8E4]'
-                      }`}
-                    >
-                      {msg.text}
-                    </div>
+                    {msg.text}
                   </div>
                 ))
               )}
 
               {isChecking && (
-                <div className="flex justify-start">
-                  <div className="bg-[#F4F6F3] border border-[#E2E8E4] rounded-xl px-4 py-3 text-xs text-slate-500">
-                    PU-Pulse is checking the official INEC manual...
-                  </div>
+                <div
+                  style={{
+                    alignSelf: 'flex-start',
+                    padding: '10px 14px',
+                    borderRadius: 8,
+                    fontSize: 13,
+                    background: '#ffffff',
+                    border: '1px solid #c9cdd2',
+                    color: 'var(--mute)',
+                  }}
+                >
+                  PU-Pulse is checking the official INEC manual…
                 </div>
               )}
 
               {askError && (
-                <Alert tone="error" heading="Could not send">
+                <div className="callout callout-err" role="alert">
                   {askError}
-                </Alert>
+                </div>
               )}
 
               <div ref={chatEndRef} />
             </div>
 
-            {/* Pinned Bottom Input Bar */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 handleAsk();
               }}
-              className="space-y-2 border-t border-[#E2E8E4] bg-white p-3.5"
+              style={{
+                borderTop: '1px solid #c9cdd2',
+                padding: 14,
+                background: '#ffffff',
+                display: 'grid',
+                gap: 8,
+              }}
             >
-              <label
-                htmlFor="field-chat-input"
-                className="block text-xs font-semibold text-ink-secondary"
-              >
+              <label htmlFor="field-chat-input" className="field-label" style={{ margin: 0 }}>
                 Ask a question
               </label>
-              <div className="flex items-end gap-2">
-                <Textarea
+              <div className="toolbar" style={{ flexWrap: 'nowrap' }}>
+                <textarea
                   id="field-chat-input"
                   rows={1}
                   value={questionText}
@@ -615,87 +680,103 @@ export default function PuPulseGuidePage() {
                       handleAsk();
                     }
                   }}
-                  placeholder="Type your question and press Enter..."
-                  className="min-w-0 flex-1 resize-none rounded-control border border-line-strong bg-surface-muted px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                  placeholder="Type your question and press Enter…"
+                  className="input"
+                  style={{ resize: 'none', minHeight: 42 }}
                 />
-                <Button
+                <button
                   type="submit"
-                  size="md"
-                  isLoading={isChecking}
-                  disabled={!questionText.trim()}
-                  className="shrink-0"
+                  disabled={isChecking || !questionText.trim()}
+                  className="btn btn-green"
                 >
-                  <Send className="w-3.5 h-3.5" aria-hidden="true" /> Send
-                </Button>
+                  <Send size={15} aria-hidden="true" /> Send
+                </button>
               </div>
             </form>
           </section>
         </div>
 
-        {/* RIGHT COLUMN (5 cols): Role-Specific Companion Panel */}
-        <div className="lg:col-span-5 space-y-4">
+        {/* RIGHT COLUMN: Quick Voter Topics OR INEC Reference Guide */}
+        <div className="f-col">
           {activeSession.role === 'voter' ? (
-            <section className="bg-white border border-[#E2E8E4] rounded-xl p-5 space-y-4 shadow-sm">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#111827]">
-                <BookOpen className="w-4 h-4 text-[#14532D]" />
-                Quick Voter Topics
+            <section className="f-card">
+              <div className="f-card-head">
+                <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <BookOpen size={16} aria-hidden="true" /> Quick voter topics
+                </h2>
+                <span className="f-label">Tap to fill</span>
               </div>
-              <p className="text-xs text-slate-500">
-                Tap any question below to ask PU-Pulse immediately:
-              </p>
-              <div className="space-y-2">
-                {[
-                  'What time does voting start and close?',
-                  'Can I vote with a downloadable copy of my PVC?',
-                  'What happens if BVAS fails to read my fingerprint?',
-                  'What if I accidentally spoil my ballot paper?',
-                  'Can I stay at the polling unit after casting my vote?',
-                  'Who gets priority voting on the queue?',
-                ].map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => setQuestionText(q)}
-                    className="w-full text-left text-xs font-medium text-[#111827] bg-[#F4F6F3] hover:bg-[#E9EFEA] hover:text-[#14532D] border border-[#E2E8E4] rounded-lg px-3.5 py-2.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2"
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
-              <div className="border-t border-[#EEF2EF] pt-3 text-[11px] text-slate-500 space-y-1">
-                <div><strong className="text-[#14532D]">Voting Hours:</strong> 8:30 AM – 2:30 PM</div>
-                <div><strong className="text-[#14532D]">Requirement:</strong> Valid PVC / Downloadable Copy + BVAS</div>
+              <div className="f-card-body">
+                <p className="f-note" style={{ marginTop: 0 }}>
+                  Tap any question below to ask PU-Pulse immediately:
+                </p>
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {QUICK_VOTER_TOPICS.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => setQuestionText(q)}
+                      className="btn btn-outline"
+                      style={{ justifyContent: 'flex-start', textAlign: 'left', fontSize: 13 }}
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  style={{
+                    borderTop: '1px solid #c9cdd2',
+                    paddingTop: 12,
+                    fontSize: 13,
+                    display: 'grid',
+                    gap: 4,
+                  }}
+                >
+                  <div>
+                    <strong style={{ color: 'var(--green)' }}>Voting Hours:</strong> 8:30 AM – 2:30 PM
+                  </div>
+                  <div>
+                    <strong style={{ color: 'var(--green)' }}>Requirement:</strong> Valid PVC / Downloadable Copy + BVAS
+                  </div>
+                </div>
               </div>
             </section>
           ) : (
-            <section className="bg-white border border-[#E2E8E4] rounded-xl p-5 space-y-3 shadow-sm">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#111827]">
-                <BookOpen className="w-4 h-4 text-[#14532D]" />
-                INEC Officer Reference Guide
+            <section className="f-card">
+              <div className="f-card-head">
+                <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <BookOpen size={16} aria-hidden="true" /> INEC officer reference guide
+                </h2>
+                <span className="f-label">{filteredGuide.length} topics</span>
               </div>
-              <FormField id="field-guide-search" label="Search the reference guide">
-                <Input
+              <div className="f-card-body" style={{ paddingBottom: 0 }}>
+                <label htmlFor="field-guide-search" className="field-label">
+                  Search the reference guide
+                </label>
+                <input
                   id="field-guide-search"
                   type="search"
                   value={guideSearch}
                   onChange={(e) => setGuideSearch(e.target.value)}
-                  placeholder="Search BVAS, accreditation, ballot, EC8A..."
+                  placeholder="Search BVAS, accreditation, ballot, EC8A…"
+                  className="input"
                 />
-              </FormField>
-              <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+              </div>
+              <div className="f-manual" style={{ marginTop: 12, borderTop: '1px solid #c9cdd2', maxHeight: 440, overflowY: 'auto' }}>
+                {filteredGuide.length === 0 && (
+                  <p className="f-card-body f-note">No topic matches that search.</p>
+                )}
                 {filteredGuide.slice(0, 25).map((item) => (
-                  <details
-                    key={item.id}
-                    className="bg-[#F4F6F3] border border-[#E2E8E4] rounded-md p-3 text-xs"
-                  >
-                    <summary className="font-semibold text-[#111827] cursor-pointer">
-                      {item.title}
+                  <details key={item.id}>
+                    <summary>
+                      <span>{item.title}</span>
+                      <span className="ch">{item.category}</span>
                     </summary>
-                    <ul className="list-disc list-inside text-slate-600 mt-2 space-y-1">
+                    <ol>
                       {item.self_fix_steps.map((step, i) => (
                         <li key={i}>{step}</li>
                       ))}
-                    </ul>
+                    </ol>
                   </details>
                 ))}
               </div>

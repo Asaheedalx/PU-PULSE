@@ -3,16 +3,8 @@
 import React, { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { KeyRound } from 'lucide-react';
-import {
-  Alert,
-  Button,
-  buttonClasses,
-  Card,
-  FormField,
-  getFieldDescribedBy,
-  Input,
-} from '@/components/ui';
+import { ArrowLeft, KeyRound } from 'lucide-react';
+import { Brand } from '@/components/pu-pulse-logo';
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -62,84 +54,97 @@ function ResetPasswordForm() {
     }
   }
 
-  const hasError = status === 'error';
-
   return (
-    <Card className="w-full max-w-md space-y-5 p-6 sm:p-7">
-      <div className="flex items-center gap-2 text-brand">
-        <KeyRound className="h-5 w-5" aria-hidden="true" />
-        <span className="text-xs font-bold uppercase tracking-wider">
-          PU-Pulse Account Recovery
+    <div className="authcard">
+      <div className="head">
+        <Brand />
+        <span className="status-chip">
+          <KeyRound size={14} aria-hidden="true" />
+          Account recovery
         </span>
       </div>
 
-      <div>
-        <h1 className="text-xl font-bold text-ink">Set New Password</h1>
-        <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
-          Choose a new password for your PU-Pulse account.
-        </p>
+      <div className="body">
+        <div>
+          <h1>Set new password</h1>
+          <p className="lede">Choose a new password for your PU-Pulse account.</p>
+        </div>
+
+        {status === 'done' ? (
+          <div className="form-grid">
+            <div className="callout callout-ok" role="status">
+              <strong>Password updated.</strong> {message}
+            </div>
+            <Link href={redirectTo} className="btn btn-block btn-green">
+              {portalLabel}
+            </Link>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="form-grid">
+            <div>
+              <label htmlFor="new-password" className="field-label">
+                New password
+              </label>
+              <input
+                id="new-password"
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter a new password"
+                autoComplete="new-password"
+                className="input"
+              />
+              <p className="field-hint">At least 6 characters.</p>
+            </div>
+
+            <div>
+              <label htmlFor="confirm-password" className="field-label">
+                Confirm new password
+              </label>
+              <input
+                id="confirm-password"
+                type="password"
+                required
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                placeholder="Re-enter the new password"
+                autoComplete="new-password"
+                className="input"
+              />
+            </div>
+
+            {status === 'error' && (
+              <div className="callout callout-err" role="alert">
+                {message}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={status === 'loading'}
+              className="btn btn-block btn-green"
+            >
+              {status === 'loading' ? 'Updating…' : 'Update password'}
+            </button>
+          </form>
+        )}
       </div>
 
-      {status === 'done' ? (
-        <div className="space-y-4">
-          <Alert tone="success" heading="Password updated">
-            {message}
-          </Alert>
-          <Link href={redirectTo} className={buttonClasses({ className: 'w-full' })}>
-            {portalLabel}
-          </Link>
-        </div>
-      ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <FormField
-            id="new-password"
-            label="New password"
-            hint="At least 6 characters."
-            required
-          >
-            <Input
-              id="new-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter a new password"
-              autoComplete="new-password"
-              aria-invalid={hasError ? true : undefined}
-              aria-describedby={getFieldDescribedBy('new-password', { hint: !hasError })}
-            />
-          </FormField>
-
-          <FormField id="confirm-password" label="Confirm new password" required>
-            <Input
-              id="confirm-password"
-              type="password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              placeholder="Re-enter the new password"
-              autoComplete="new-password"
-              aria-invalid={hasError ? true : undefined}
-            />
-          </FormField>
-
-          {hasError && (
-            <Alert id="reset-password-error" tone="error">
-              {message}
-            </Alert>
-          )}
-
-          <Button type="submit" isLoading={status === 'loading'} className="w-full">
-            {status === 'loading' ? 'Updating...' : 'Update Password'}
-          </Button>
-        </form>
-      )}
-    </Card>
+      <div className="foot">
+        <Link href="/" className="link" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <ArrowLeft size={15} aria-hidden="true" /> All workspaces
+        </Link>
+      </div>
+    </div>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas p-4 text-ink sm:p-6">
-      <Suspense fallback={<p className="text-sm text-ink-muted">Loading recovery form...</p>}>
+    <main className="authpage">
+      <Suspense fallback={<p className="mute">Loading recovery form…</p>}>
         <ResetPasswordForm />
       </Suspense>
     </main>

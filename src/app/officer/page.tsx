@@ -2,34 +2,20 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Wifi,
-  WifiOff,
-  Send,
+  AlertTriangle,
   BookOpen,
   CheckCircle2,
-  AlertTriangle,
-  Copy,
-  Lock,
-  KeyRound,
-  HelpCircle,
-  LogOut,
   Clock,
+  Copy,
   Cpu,
+  KeyRound,
+  Lock,
+  LogOut,
+  Send,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
-import {
-  Alert,
-  Badge,
-  Button,
-  buttonClasses,
-  Card,
-  FormField,
-  getFieldDescribedBy,
-  Input,
-  Select,
-  Textarea,
-  type BadgeTone,
-} from '@/components/ui';
-import { PuPulseLogo } from '@/components/pu-pulse-logo';
+import { Brand } from '@/components/pu-pulse-logo';
 import { loadOfflineNeuralModel, neuralMatchManual } from '@/lib/neural-triage';
 import { CommandChannel, PollingUnit } from '@/lib/types';
 import {
@@ -63,23 +49,21 @@ function formatDraftDateTime(iso?: string) {
   return `${datePart}, ${timePart}`;
 }
 
-function severityTone(severity: string): BadgeTone {
+function severityClass(severity: string): string {
   const value = severity.trim().toLowerCase();
-  if (value === 'critical' || value === 'high') return 'danger';
-  if (value === 'medium') return 'warning';
-  if (value === 'low') return 'info';
-  return 'neutral';
+  if (value === 'critical') return 'sev sev-critical';
+  if (value === 'high') return 'sev sev-high';
+  return 'sev';
 }
 
 function severityLabel(severity: string) {
   return severity.charAt(0).toUpperCase() + severity.slice(1).toLowerCase();
 }
 
-function channelTone(channel: string): BadgeTone {
-  if (channel === 'SELF_RESOLVE') return 'success';
-  if (channel === 'RATECH') return 'info';
-  if (channel === 'SPO') return 'warning';
-  return 'neutral';
+function channelLabel(channel: string) {
+  if (channel === 'SELF_RESOLVE') return 'Handle on-site';
+  if (channel === 'NEEDS_REVIEW') return 'Needs review';
+  return channel;
 }
 
 function buildSmsHref(number: string, body: string) {
@@ -395,552 +379,525 @@ export default function ElectionDayOfficerPage() {
   /* ---------------- 1. POLLING UNIT ACTIVATION GATE ---------------- */
   if (!session) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-canvas p-4 text-ink sm:p-6">
-        <Card className="w-full max-w-lg space-y-5 p-6 sm:p-7">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2.5">
-              <PuPulseLogo className="h-9 w-9 shrink-0 shadow-sm" />
-              <div>
-                <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-brand">
-                  <Lock className="h-3.5 w-3.5" aria-hidden="true" /> PU-Pulse Officer • Offline Mode
-                </div>
-                <h1 className="text-lg font-bold text-ink">Connect Your Polling Unit</h1>
-              </div>
-            </div>
-            <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
-              Select your location and enter the PU Access Code issued by your Ward RATECH. Works
-              100% offline once loaded.
-            </p>
-            <div
-              role="status"
-              aria-live="polite"
-              className="mt-3 flex flex-wrap items-center gap-2"
-            >
-              <Badge
-                tone={isOnline ? 'success' : 'warning'}
-                icon={isOnline ? Wifi : WifiOff}
-              >
+      <main className="authpage">
+        <div className="authcard authcard-wide" style={{ maxWidth: 560 }}>
+          <div className="head">
+            <Brand />
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <span className="status-chip">
+                <i className={`dot ${isOnline ? '' : 'dot-warn'}`} />
                 {isOnline ? 'Online' : 'Offline'}
-              </Badge>
-              <Badge tone={aiReady ? 'success' : 'warning'} icon={Cpu}>
-                {aiReady ? 'Offline AI ready' : 'Offline AI not ready'}
-              </Badge>
+              </span>
+              <span className="status-chip">
+                <Cpu size={13} aria-hidden="true" />
+                {aiReady ? 'Offline AI ready' : 'Loading AI'}
+              </span>
             </div>
           </div>
 
-          <form onSubmit={handleOfficerEnter} className="space-y-4">
-            <p className="text-xs text-ink-muted">
-              Provide either a PU Access Code or the full State → LGA → Ward → Polling Unit
-              selection.
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FormField id="activation-state" label="State">
-                <Select
-                  id="activation-state"
-                  value={selState}
-                  onChange={(e) => {
-                    setSelState(e.target.value);
-                    setSelLga('');
-                    setSelWard('');
-                    setSelPuId('');
-                  }}
-                >
-                  <option value="">Select state...</option>
-                  {states.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </Select>
-              </FormField>
-              <FormField id="activation-lga" label="LGA">
-                <Select
-                  id="activation-lga"
-                  value={selLga}
-                  disabled={!selState}
-                  onChange={(e) => {
-                    setSelLga(e.target.value);
-                    setSelWard('');
-                    setSelPuId('');
-                  }}
-                >
-                  <option value="">Select LGA...</option>
-                  {lgas.map((l) => (
-                    <option key={l} value={l}>{l}</option>
-                  ))}
-                </Select>
-              </FormField>
-              <FormField id="activation-ward" label="Ward">
-                <Select
-                  id="activation-ward"
-                  value={selWard}
-                  disabled={!selLga}
-                  onChange={(e) => {
-                    setSelWard(e.target.value);
-                    setSelPuId('');
-                  }}
-                >
-                  <option value="">Select ward...</option>
-                  {wards.map((w) => (
-                    <option key={w} value={w}>{w}</option>
-                  ))}
-                </Select>
-              </FormField>
-              <FormField id="activation-pu" label="Polling unit">
-                <Select
-                  id="activation-pu"
-                  value={selPuId}
-                  disabled={!selWard}
-                  onChange={(e) => setSelPuId(e.target.value)}
-                >
-                  <option value="">Select polling unit...</option>
-                  {wardPus.map((u) => (
-                    <option key={u.pu_id} value={u.pu_id}>
-                      {u.pu_id} ({u.registered_voters} voters)
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
+          <div className="body">
+            <div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--green)', marginBottom: 4 }}>
+                <Lock size={13} aria-hidden="true" /> PU-Pulse Officer · Offline Mode
+              </div>
+              <h1>Connect your polling unit</h1>
+              <p className="lede" style={{ marginTop: 6 }}>
+                Select your location or enter the PU Access Code issued by your Ward RATECH. Works
+                100% offline once loaded.
+              </p>
             </div>
 
-            <FormField
-              id="pu-access-code"
-              label="PU Access Code"
-              hint="Optional if you selected a polling unit above."
-            >
-              <div className="relative">
-                <KeyRound
-                  className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                  aria-hidden="true"
-                />
-                <Input
+            <form onSubmit={handleOfficerEnter} className="form-grid">
+              <div className="form-row">
+                <div>
+                  <label htmlFor="activation-state" className="field-label">State</label>
+                  <select
+                    id="activation-state"
+                    className="select"
+                    value={selState}
+                    onChange={(e) => {
+                      setSelState(e.target.value);
+                      setSelLga('');
+                      setSelWard('');
+                      setSelPuId('');
+                    }}
+                  >
+                    <option value="">Select state…</option>
+                    {states.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="activation-lga" className="field-label">LGA</label>
+                  <select
+                    id="activation-lga"
+                    className="select"
+                    value={selLga}
+                    disabled={!selState}
+                    onChange={(e) => {
+                      setSelLga(e.target.value);
+                      setSelWard('');
+                      setSelPuId('');
+                    }}
+                  >
+                    <option value="">Select LGA…</option>
+                    {lgas.map((l) => (
+                      <option key={l} value={l}>{l}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-row">
+                <div>
+                  <label htmlFor="activation-ward" className="field-label">Ward</label>
+                  <select
+                    id="activation-ward"
+                    className="select"
+                    value={selWard}
+                    disabled={!selLga}
+                    onChange={(e) => {
+                      setSelWard(e.target.value);
+                      setSelPuId('');
+                    }}
+                  >
+                    <option value="">Select ward…</option>
+                    {wards.map((w) => (
+                      <option key={w} value={w}>{w}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="activation-pu" className="field-label">Polling unit</label>
+                  <select
+                    id="activation-pu"
+                    className="select"
+                    value={selPuId}
+                    disabled={!selWard}
+                    onChange={(e) => setSelPuId(e.target.value)}
+                  >
+                    <option value="">Select polling unit…</option>
+                    {wardPus.map((u) => (
+                      <option key={u.pu_id} value={u.pu_id}>
+                        {u.pu_id} ({u.registered_voters} voters)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="pu-access-code" className="field-label">
+                  <KeyRound size={13} aria-hidden="true" style={{ display: 'inline', verticalAlign: -2 }} />{' '}
+                  PU Access Code
+                </label>
+                <input
                   id="pu-access-code"
                   type="text"
                   value={puCode}
                   onChange={(e) => setPuCode(e.target.value)}
                   placeholder="PU-SIM00002-2027"
                   autoComplete="off"
-                  className="pl-9 font-mono"
-                  aria-describedby={getFieldDescribedBy('pu-access-code', { hint: true })}
+                  spellCheck={false}
+                  className="input input-code"
                 />
+                <p className="field-hint">Optional if you selected a polling unit above.</p>
               </div>
-            </FormField>
 
-            {officerError && (
-              <Alert tone="error" heading="Could not connect">
-                {officerError}
-              </Alert>
-            )}
+              {officerError && (
+                <div className="callout callout-err" role="alert">
+                  {officerError}
+                </div>
+              )}
 
-            <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
-              <Button type="submit" className="w-full">
-                Enter Polling Unit
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full"
-                onClick={() => saveSession({ pu_id: 'SIM-00002' })}
-              >
-                Demo Officer (SIM-00002)
-              </Button>
-            </div>
-          </form>
+              <div className="form-row">
+                <button type="submit" className="btn btn-green" style={{ flex: 1 }}>
+                  Enter polling unit
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ flex: 1 }}
+                  onClick={() => saveSession({ pu_id: 'SIM-00002' })}
+                >
+                  Demo officer (SIM-00002)
+                </button>
+              </div>
+            </form>
+          </div>
 
-          <p className="text-center text-xs text-ink-muted">
-            Independent #AI4Elections prototype (synthetic data only). Not an official INEC portal.
-          </p>
-        </Card>
+          <div className="foot">
+            <span>Independent #AI4Elections prototype (synthetic data only). Not an official INEC portal.</span>
+          </div>
+        </div>
       </main>
     );
   }
 
-  /* ---------------- 2. ELECTION DAY OFFICER WORKSPACE ---------------- */
+  /* ---------------- 2. ELECTION DAY OFFICER WORKSPACE (SUNLIGHT-FIRST) ---------------- */
   return (
-    <main className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#F4F6F3] text-[#111827]">
-      {/* TOP HEADER (LOCKED) */}
-      <header className="sticky top-0 z-20 shrink-0 border-b border-line bg-surface px-3 py-2.5 sm:px-6 sm:py-3">
-        <div className="mx-auto flex max-w-5xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-          <div className="flex min-w-0 items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <PuPulseLogo className="h-7 w-7 shrink-0 shadow-sm sm:h-8 sm:w-8" />
-              <div className="min-w-0">
-                <h1 className="truncate text-sm font-bold text-ink">
-                  PU-Pulse Officer ({session.pu_id})
-                </h1>
-                <p className="truncate text-[11px] text-ink-muted sm:text-xs">
-                  {activePu
-                    ? `${activePu.state} → ${activePu.lga} → ${activePu.ward}`
-                    : 'Offline Polling Unit Companion'}
-                </p>
-              </div>
+    <main className="fieldapp">
+      <header className="f-head">
+        <div className="f-head-in">
+          <div>
+            <Brand pulse="#5fd08f" />
+            <div className="f-pu">{session.pu_id}</div>
+            <div className="f-sub">
+              {activePu
+                ? `${activePu.state} → ${activePu.lga} → ${activePu.ward}`
+                : 'Offline Polling Unit Companion'}
             </div>
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={handleSignOut}
-              className="shrink-0 sm:hidden"
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Exit
-            </Button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex flex-wrap items-center gap-1.5 sm:gap-2"
-            >
-              <Badge
-                tone={isOnline ? 'success' : 'warning'}
-                icon={isOnline ? Wifi : WifiOff}
-              >
-                {isOnline ? 'Online' : 'Offline • SMS'}
-              </Badge>
-              <Badge tone={aiReady ? 'success' : 'warning'} icon={Cpu}>
-                {aiReady ? 'AI ready' : 'Loading AI'}
-              </Badge>
-            </div>
-
+          <div className="f-head-actions">
             <button
               type="button"
               onClick={jumpToDrafts}
-              title="Open saved SMS drafts"
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 ${
-                rightTab === 'drafts'
-                  ? 'border-brand bg-brand text-white'
-                  : outbox.length > 0
-                  ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
-                  : 'border-line bg-surface-subtle text-ink-secondary hover:bg-surface-muted'
-              }`}
+              className="f-head-link"
+              style={{ background: 'none', border: '1px solid rgba(255,255,255,0.28)', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              <Send className="h-3 w-3" aria-hidden="true" />
+              <Send size={14} aria-hidden="true" />
               Drafts: {outbox.length}
             </button>
-
-            <Button
+            <button
               type="button"
-              variant="secondary"
-              size="sm"
               onClick={handleSignOut}
-              className="hidden sm:inline-flex"
+              className="f-head-link"
+              style={{ background: 'none', border: '1px solid rgba(255,255,255,0.28)', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> Exit PU
-            </Button>
+              <LogOut size={14} aria-hidden="true" /> Exit PU
+            </button>
           </div>
         </div>
       </header>
 
-      {/* 2-COLUMN INDEPENDENTLY SCROLLABLE WORKSPACE */}
-      <div className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-12 lg:overflow-hidden">
-        {/* LEFT COLUMN (7 cols): Report Issue + Step-by-Step Resolution & 2G SMS */}
-        <div className="space-y-4 lg:col-span-7 lg:h-full lg:overflow-y-auto lg:pr-1">
-          <section className="rounded-xl border border-[#E2E8E4] bg-white p-5 space-y-4 shadow-sm">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#111827]">
-              <HelpCircle className="h-4 w-4 text-[#14532D]" aria-hidden="true" />
-              Report a polling unit issue
+      <div className={`f-conn ${isOnline ? 'on' : 'off'}`} role="status" aria-live="polite">
+        <div className="f-conn-in">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            {isOnline ? <Wifi size={14} aria-hidden="true" /> : <WifiOff size={14} aria-hidden="true" />}
+            {isOnline ? 'Online' : 'Offline · 2G SMS works'}
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Cpu size={14} aria-hidden="true" />
+            {aiReady ? 'Offline AI ready' : 'Loading offline AI…'}
+          </span>
+        </div>
+      </div>
+
+      <div className="f-wrap">
+        {/* LEFT COLUMN: PU Stats + Report Issue + Triage & 2G SMS */}
+        <div className="f-col">
+          {activePu && (
+            <section className="f-card">
+              <div className="f-card-head">
+                <h2>
+                  {activePu.settlement === 'rural' ? 'Rural' : 'Urban'} unit · {activePu.lga}
+                </h2>
+                <span className="f-label">{activePu.ward}</span>
+              </div>
+              <div className="f-stats">
+                <div>
+                  <b>{activePu.registered_voters.toLocaleString()}</b>
+                  <span>registered</span>
+                </div>
+                <div>
+                  <b>{activePu.network_coverage === 'none' ? 'None' : activePu.network_coverage}</b>
+                  <span>usual network</span>
+                </div>
+                <div>
+                  <b>{activePu.distance_to_lga_hq_km} km</b>
+                  <span>to LGA HQ</span>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <section className="f-card">
+            <div className="f-card-head">
+              <h2>Report a polling unit issue</h2>
+              <span className="f-label">Works offline</span>
             </div>
+            <div className="f-card-body">
+              <div>
+                <label htmlFor="election-day-issue" className="field-label">
+                  Describe your polling unit issue
+                </label>
+                <textarea
+                  id="election-day-issue"
+                  rows={3}
+                  value={questionText}
+                  onChange={(e) => setQuestionText(e.target.value)}
+                  placeholder="e.g. BVAS screen froze and thumbprint is not scanning…"
+                  className="textarea"
+                />
+                <p className="field-hint">English or Nigerian Pidgin. Include what you see on the device.</p>
+              </div>
 
-            <FormField
-              id="election-day-issue"
-              label="Describe your polling unit issue"
-              hint="English or Pidgin. Include what you see on the device."
-            >
-              <Textarea
-                id="election-day-issue"
-                rows={3}
-                value={questionText}
-                onChange={(e) => setQuestionText(e.target.value)}
-                placeholder="e.g. BVAS screen froze and thumbprint is not scanning..."
-                aria-describedby={getFieldDescribedBy('election-day-issue', { hint: true })}
-              />
-            </FormField>
+              <button
+                type="button"
+                onClick={() => handleReport()}
+                disabled={isChecking || questionText.trim().length < 6}
+                className="btn btn-lg btn-block"
+              >
+                {isChecking ? 'Analyzing procedure…' : 'Get steps & prepare support SMS'}
+              </button>
 
-            <Button
-              type="button"
-              onClick={() => handleReport()}
-              isLoading={isChecking}
-              disabled={questionText.trim().length < 6}
-              className="w-full"
-            >
-              {isChecking
-                ? 'Analyzing Polling Unit Procedure...'
-                : 'Get Steps & Prepare Support SMS'}
-            </Button>
-
-            {askError && (
-              <Alert tone="error" heading="Could not prepare guidance">
-                {askError}
-              </Alert>
-            )}
+              {askError && (
+                <div className="callout callout-err" role="alert">
+                  {askError}
+                </div>
+              )}
+            </div>
           </section>
 
           {result && (
-            <section className="rounded-xl border border-[#14532D] bg-white p-5 space-y-4 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Badge tone={channelTone(result.channel)}>
-                  {result.channel === 'SELF_RESOLVE'
-                    ? 'Handle On-Site (No SMS Needed)'
-                    : `Escalate to: ${result.channel}`}
-                </Badge>
-                <Badge tone={severityTone(result.severity)}>
-                  Urgency: {severityLabel(result.severity)}
-                </Badge>
+            <section className="f-card" aria-live="polite">
+              <div className="f-card-head">
+                <div>
+                  <div className="f-label">
+                    {result.channel === 'SELF_RESOLVE' ? 'Handle on-site' : 'Escalate to'}
+                  </div>
+                  <div className="f-route">{channelLabel(result.channel)}</div>
+                </div>
+                <span className={severityClass(result.severity)}>
+                  {severityLabel(result.severity)}
+                </span>
               </div>
 
-              {result.label === 'needs_review' && (
-                <div className="space-y-2 rounded-control border border-warning-border bg-warning-bg p-3">
-                  <div className="flex items-center gap-1.5 text-sm font-semibold text-warning">
-                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                    Choose who should handle this:
+              <div className="f-card-body">
+                {result.label === 'needs_review' && (
+                  <div className="callout callout-warn" style={{ display: 'grid', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                      <AlertTriangle size={16} aria-hidden="true" />
+                      Choose who should handle this:
+                    </div>
+                    <div className="f-actions" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleReport('RATECH')}
+                        className="btn btn-outline"
+                      >
+                        RATECH (BVAS Tech)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleReport('SPO')}
+                        className="btn btn-outline"
+                      >
+                        SPO (Materials / Conduct)
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleReport('RATECH')}
-                      className="w-full"
-                    >
-                      Prepare SMS for RATECH (BVAS Tech)
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleReport('SPO')}
-                      className="w-full"
-                    >
-                      Prepare SMS for SPO (Materials / Conduct)
-                    </Button>
-                  </div>
-                </div>
-              )}
+                )}
 
-              <div className="rounded-md border border-[#E2E8E4] bg-[#F4F6F3] p-3.5 space-y-1.5">
-                <div className="text-xs font-bold text-[#14532D]">Steps to Try Right Now:</div>
-                {aiAnswer ? (
-                  <div className="text-xs text-slate-800 whitespace-pre-line leading-relaxed">
-                    {aiAnswer}
-                  </div>
-                ) : (
-                  <ul className="list-disc list-inside text-xs text-slate-700 space-y-1">
-                    {result.self_fix_steps.map((s, idx) => (
-                      <li key={idx}>{s}</li>
-                    ))}
-                  </ul>
+                <div>
+                  <div className="f-label">Steps to try right now</div>
+                  {aiAnswer ? (
+                    <div style={{ fontSize: 15, whiteSpace: 'pre-line', lineHeight: 1.55 }}>
+                      {aiAnswer}
+                    </div>
+                  ) : (
+                    <ol className="f-steps">
+                      {result.self_fix_steps.map((s, idx) => (
+                        <li key={idx}>{s}</li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+
+                {(result.channel === 'RATECH' || result.channel === 'SPO') && (
+                  <>
+                    <div>
+                      <div className="f-label">
+                        Unresolved? 2G SMS packet (saved to Drafts) · {result.sms_payload.length}/160 chars
+                      </div>
+                      <p className="f-note" style={{ marginBottom: 8 }}>
+                        Try the steps above first. Only tap <strong>Open SMS App</strong> if still
+                        unresolved — nothing is sent automatically.
+                      </p>
+                      <div className="packet">{result.sms_payload}</div>
+                      <p className="f-note" style={{ marginTop: 6 }}>
+                        Official gateway: <strong className="mono">{GATEWAY_NUMBER}</strong>
+                      </p>
+                    </div>
+
+                    {desktopSmsNoticeId === result.id && (
+                      <div className="callout callout-warn" style={{ fontSize: 13 }}>
+                        <strong>Desktop browser detected:</strong> The signed packet has been{' '}
+                        <strong>copied to your clipboard</strong> — paste it into{' '}
+                        <strong>PU-Pulse Ward → Simulate SMS</strong> or open <code>/officer</code>{' '}
+                        on a phone to send over 2G.
+                      </div>
+                    )}
+
+                    <div className="f-actions">
+                      <a
+                        href={buildSmsHref(GATEWAY_NUMBER, result.sms_payload)}
+                        onClick={(e) => handleOpenSmsClick(e, result.id, result.sms_payload)}
+                        className="btn btn-lg"
+                      >
+                        <Send size={17} aria-hidden="true" /> Open SMS App
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleCopySms(result.id, result.sms_payload)}
+                        className="btn btn-lg btn-outline"
+                      >
+                        <Copy size={17} aria-hidden="true" />
+                        {copiedId === result.id ? 'Copied!' : 'Copy SMS'}
+                      </button>
+                    </div>
+                  </>
                 )}
               </div>
 
-              {(result.channel === 'RATECH' || result.channel === 'SPO') && (
-                <div className="rounded-md border border-[#D1D9D3] bg-[#F4F6F3] p-3.5 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                    <span className="font-semibold">
-                      Unresolved? Escalate via 2G SMS (Saved to Drafts)
-                    </span>
-                    <span className="font-mono">{result.sms_payload.length}/160 chars</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500">
-                    Try the steps above first. Only tap <strong>Open SMS App</strong> if the issue
-                    is still not fixed—nothing is sent automatically.
-                  </p>
-                  <code className="block break-all rounded border border-[#E2E8E4] bg-white p-2.5 font-mono text-xs text-[#14532D]">
-                    {result.sms_payload}
-                  </code>
-                  <div className="text-[11px] text-slate-500">
-                    Official Gateway: <strong className="font-mono text-ink">{GATEWAY_NUMBER}</strong>
-                  </div>
-                  {desktopSmsNoticeId === result.id && (
-                    <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
-                      <strong>Desktop browser detected:</strong> Computers do not have a cellular
-                      SMS app. The signed packet has been <strong>copied to your clipboard</strong>{' '}
-                      — paste it into <strong>PU-Pulse Ward → Simulate SMS</strong> or open{' '}
-                      <code>/officer</code> on a phone to send over 2G.
-                    </div>
-                  )}
-                  <div className="grid grid-cols-2 gap-2 pt-0.5">
-                    <a
-                      href={buildSmsHref(GATEWAY_NUMBER, result.sms_payload)}
-                      onClick={(e) => handleOpenSmsClick(e, result.id, result.sms_payload)}
-                      className={buttonClasses({
-                        size: 'sm',
-                        className: 'w-full whitespace-nowrap px-2.5 text-xs',
-                      })}
-                    >
-                      <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Open SMS App
-                    </a>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="w-full whitespace-nowrap px-2.5 text-xs"
-                      onClick={() => handleCopySms(result.id, result.sms_payload)}
-                    >
-                      <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span aria-live="polite">
-                        {copiedId === result.id ? 'Copied!' : 'Copy SMS'}
-                      </span>
-                    </Button>
-                  </div>
-                </div>
-              )}
+              <div className="f-foot">
+                <span>Confidence {(result.confidence * 100).toFixed(0)}%</span>
+                <span>Human-in-the-loop required</span>
+              </div>
             </section>
           )}
         </div>
 
-        {/* RIGHT COLUMN (5 cols): Tabbed Reference Guide & Saved SMS Drafts */}
-        <div
-          ref={rightPanelRef}
-          className="lg:col-span-5 lg:h-full lg:overflow-hidden flex flex-col"
-        >
-          <section className="flex flex-1 flex-col overflow-hidden rounded-xl border border-[#E2E8E4] bg-white shadow-sm">
-            {/* Panel Tab Header */}
-            <div className="grid shrink-0 grid-cols-2 border-b border-line bg-surface-subtle p-1.5 gap-1.5">
-              <button
-                type="button"
-                onClick={() => setRightTab('guide')}
-                className={`flex items-center justify-center gap-1.5 rounded-control px-3 py-2 text-xs font-bold transition ${
-                  rightTab === 'guide'
-                    ? 'bg-white text-[#14532D] shadow-sm'
-                    : 'text-ink-secondary hover:text-ink'
-                }`}
-              >
-                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                Reference Guide
-              </button>
-              <button
-                type="button"
-                onClick={() => setRightTab('drafts')}
-                className={`flex items-center justify-center gap-1.5 rounded-control px-3 py-2 text-xs font-bold transition ${
-                  rightTab === 'drafts'
-                    ? 'bg-white text-[#14532D] shadow-sm'
-                    : 'text-ink-secondary hover:text-ink'
-                }`}
-              >
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                SMS Drafts ({outbox.length})
-              </button>
+        {/* RIGHT COLUMN: Tabbed Reference Guide & Saved SMS Drafts */}
+        <div ref={rightPanelRef} className="f-col">
+          <section className="f-card">
+            <div className="f-card-head">
+              <div className="seg" role="group" aria-label="Officer reference tabs" style={{ width: '100%' }}>
+                <button
+                  type="button"
+                  aria-pressed={rightTab === 'guide'}
+                  onClick={() => setRightTab('guide')}
+                >
+                  <BookOpen size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: -2, marginRight: 5 }} />
+                  Reference guide
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={rightTab === 'drafts'}
+                  onClick={() => setRightTab('drafts')}
+                >
+                  <Send size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: -2, marginRight: 5 }} />
+                  SMS drafts ({outbox.length})
+                </button>
+              </div>
             </div>
 
-            {/* TAB 1: OFFICER FIELD REFERENCE GUIDE */}
             {rightTab === 'guide' && (
-              <div className="flex flex-1 flex-col overflow-hidden p-4 sm:p-5 space-y-3">
-                <FormField id="election-day-guide-search" label="Search the reference guide">
-                  <Input
+              <>
+                <div className="f-card-body" style={{ paddingBottom: 0 }}>
+                  <label htmlFor="election-day-guide-search" className="field-label">
+                    Search INEC reference guide
+                  </label>
+                  <input
                     id="election-day-guide-search"
                     type="search"
                     value={guideSearch}
                     onChange={(e) => setGuideSearch(e.target.value)}
-                    placeholder="Search BVAS, accreditation, ballot, EC8A..."
+                    placeholder="BVAS, accreditation, ballot, EC8A…"
+                    className="input"
                   />
-                </FormField>
-                <div className="flex-1 space-y-2 overflow-y-auto pr-1 max-h-[420px] lg:max-h-none">
+                </div>
+                <div className="f-manual" style={{ marginTop: 12, borderTop: '1px solid #c9cdd2' }}>
+                  {filteredGuide.length === 0 && (
+                    <p className="f-card-body f-note">No topic matches that search.</p>
+                  )}
                   {filteredGuide.slice(0, 25).map((item) => (
-                    <details
-                      key={item.id}
-                      className="rounded-md border border-[#E2E8E4] bg-[#F4F6F3] p-3 text-xs"
-                    >
-                      <summary className="cursor-pointer font-semibold text-[#111827]">
-                        {item.title}
+                    <details key={item.id}>
+                      <summary>
+                        <span>{item.title}</span>
+                        <span className="ch">{channelLabel(item.channel)}</span>
                       </summary>
-                      <ul className="mt-2 list-disc list-inside space-y-1 text-slate-600">
+                      <ol>
                         {item.self_fix_steps.map((step, i) => (
                           <li key={i}>{step}</li>
                         ))}
-                      </ul>
+                      </ol>
                     </details>
                   ))}
                 </div>
-              </div>
+              </>
             )}
 
-            {/* TAB 2: SAVED SMS DRAFTS (MANUAL 2G ONLY) */}
             {rightTab === 'drafts' && (
-              <div className="flex flex-1 flex-col overflow-hidden p-4 sm:p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-ink-muted">
-                    Saved locally so you never retype. Nothing sends automatically—send only if
-                    unresolved.
+              <div className="f-card-body">
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <p className="f-note" style={{ margin: 0 }}>
+                    Saved locally. Nothing sends automatically — send only if unresolved.
                   </p>
-                  <Badge tone="neutral" icon={Clock}>
-                    Gateway: {GATEWAY_NUMBER}
-                  </Badge>
+                  <span className="tag" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Clock size={12} aria-hidden="true" /> {GATEWAY_NUMBER}
+                  </span>
                 </div>
 
                 {outbox.length === 0 ? (
-                  <div className="flex flex-1 flex-col items-center justify-center py-10 text-center text-xs text-ink-muted">
+                  <p className="f-note" style={{ textAlign: 'center', padding: '24px 0' }}>
                     No SMS drafts saved yet. Report an unresolved issue on the left to prepare a
                     signed 160-character SMS.
-                  </div>
+                  </p>
                 ) : (
-                  <div
-                    className="flex-1 space-y-2.5 overflow-y-auto pr-1 max-h-[440px] lg:max-h-none"
-                    aria-live="polite"
-                  >
+                  <div style={{ display: 'grid', gap: 12 }} aria-live="polite">
                     {outbox.map((item) => (
                       <div
                         key={item.id}
-                        className="rounded-control border border-line bg-surface-subtle p-3 space-y-2"
+                        style={{
+                          border: '1px solid #c9cdd2',
+                          borderRadius: 6,
+                          padding: 12,
+                          display: 'grid',
+                          gap: 8,
+                          background: '#fafbf9',
+                        }}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <span className="block break-all font-mono text-xs font-bold text-ink">
-                              {item.channel} • {item.issue_code}
-                            </span>
-                            <span className="text-[11px] text-ink-muted">
-                              {formatDraftDateTime(item.saved_at)}
-                            </span>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          <div>
+                            <div className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
+                              {item.channel} · {item.issue_code}
+                            </div>
+                            <div className="f-note">{formatDraftDateTime(item.saved_at)}</div>
                           </div>
-                          <Badge tone="neutral" className="shrink-0">
-                            Draft
-                          </Badge>
+                          <span className="tag">Draft</span>
                         </div>
 
-                        <code className="block break-all rounded border border-line bg-white p-2 font-mono text-[11px] text-brand">
+                        <div className="packet" style={{ fontSize: 12 }}>
                           {item.sms_payload}
-                        </code>
+                        </div>
 
                         {desktopSmsNoticeId === item.id && (
-                          <div className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-900">
+                          <div className="callout callout-warn" style={{ fontSize: 12 }}>
                             <strong>Desktop browser detected:</strong> Copied to clipboard. Paste
                             into <strong>PU-Pulse Ward → Simulate SMS</strong> or open{' '}
-                            <code>/officer</code> on a mobile phone to send via 2G SMS.
+                            <code>/officer</code> on a mobile phone.
                           </div>
                         )}
 
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="f-actions" style={{ gridTemplateColumns: '1fr 1fr' }}>
                           <a
                             href={buildSmsHref(GATEWAY_NUMBER, item.sms_payload)}
                             onClick={(e) => handleOpenSmsClick(e, item.id, item.sms_payload)}
-                            className={buttonClasses({
-                              size: 'sm',
-                              className: 'w-full whitespace-nowrap px-2.5 text-xs',
-                            })}
+                            className="btn btn-sm"
                           >
-                            <Send className="h-3 w-3 shrink-0" aria-hidden="true" /> Open SMS App
+                            <Send size={14} aria-hidden="true" /> Open SMS
                           </a>
-                          <Button
+                          <button
                             type="button"
-                            variant="secondary"
-                            size="sm"
-                            className="w-full whitespace-nowrap px-2.5 text-xs"
                             onClick={() => handleCopySms(item.id, item.sms_payload)}
+                            className="btn btn-outline btn-sm"
                           >
-                            <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <Copy size={14} aria-hidden="true" />
                             {copiedId === item.id ? 'Copied!' : 'Copy SMS'}
-                          </Button>
+                          </button>
                         </div>
 
-                        <Button
+                        <button
                           type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="w-full text-xs text-ink-muted"
                           onClick={() => removeDraft(item.id)}
+                          className="btn btn-quiet btn-sm"
+                          style={{ width: '100%' }}
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Resolved On-Site (Remove Draft)
-                        </Button>
+                          <CheckCircle2 size={14} aria-hidden="true" /> Resolved on-site (remove draft)
+                        </button>
                       </div>
                     ))}
                   </div>
