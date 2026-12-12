@@ -1179,7 +1179,7 @@ export default function ElectionDayOfficerPage() {
                     handleReport();
                   }
                 }}
-                placeholder="Describe polling unit issue in English or Pidgin…"
+                placeholder="Describe PU issue (English / Pidgin)…"
               />
               <button
                 type="submit"
