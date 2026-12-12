@@ -50,6 +50,7 @@ interface FieldAlert {
     registered_voters?: number;
     network_coverage?: string;
     distance_to_lga_hq_km?: number;
+    sender_phone?: string;
   } | null;
   raw_sms: string;
   status: 'OPEN' | 'DISPATCHED';
@@ -177,6 +178,7 @@ export default function WardSupportDesk() {
 
   const [replyText, setReplyText] = useState('');
   const [handlingId, setHandlingId] = useState<string | null>(null);
+  const [replyStatusMsg, setReplyStatusMsg] = useState('');
 
   const [selectedPuForCode, setSelectedPuForCode] = useState('');
   const [issuedCodeValue, setIssuedCodeValue] = useState('');
@@ -661,16 +663,22 @@ export default function WardSupportDesk() {
   async function handleResolve(alertId: string, method: 'SITE_VISIT' | 'SMS_REPLY') {
     if (!session) return;
     setHandlingId(alertId);
+    setReplyStatusMsg('');
+    const cleanReply = replyText.trim() || 'Support dispatched';
     const note =
       method === 'SITE_VISIT'
         ? `${session.role} • Resolved on Site Visit`
-        : `${session.role} • SMS Sent: "${replyText.trim() || 'Support dispatched'}"`;
+        : `${session.role} • SMS Sent: "${cleanReply}"`;
 
     try {
       const res = await fetch(`/v1/alerts/${alertId}/claim`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ claimed_by: note }),
+        body: JSON.stringify({
+          claimed_by: note,
+          reply_text: method === 'SMS_REPLY' ? cleanReply : undefined,
+          send_sms: method === 'SMS_REPLY',
+        }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -686,6 +694,11 @@ export default function WardSupportDesk() {
               : a
           )
         );
+        if (data?.sms_delivery?.sent) {
+          setReplyStatusMsg(`2G SMS reply sent live to ${data.sms_delivery.to}.`);
+        } else if (data?.sms_delivery?.reason) {
+          setReplyStatusMsg(data.sms_delivery.reason);
+        }
         setReplyText('');
       }
     } finally {
@@ -1085,12 +1098,23 @@ export default function WardSupportDesk() {
                             )}
                           </dd>
                           <dt>Unit context</dt>
-                          <dd>
-                            {selectedAlert.pu_context?.registered_voters?.toLocaleString() || '—'} voters ·{' '}
-                            {selectedAlert.pu_context?.network_coverage || 'no'} network ·{' '}
-                            {selectedAlert.pu_context?.distance_to_lga_hq_km ?? '—'} km to LGA
-                          </dd>
-                        </dl>
+                        <dd>
+                          {selectedAlert.pu_context?.registered_voters?.toLocaleString() || '—'} voters ·{' '}
+                          {selectedAlert.pu_context?.network_coverage || 'no'} network ·{' '}
+                          {selectedAlert.pu_context?.distance_to_lga_hq_km ?? '—'} km to LGA
+                        </dd>
+                        {selectedAlert.pu_context?.sender_phone && (
+                          <>
+                            <dt>PO phone</dt>
+                            <dd className="mono">{selectedAlert.pu_context.sender_phone}</dd>
+                          </>
+                        )}
+                      </dl>
+                      {replyStatusMsg && (
+                        <div className="callout callout-ok" style={{ fontSize: 13 }}>
+                          {replyStatusMsg}
+                        </div>
+                      )}
 
                         <p className="ok-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
                           <ShieldCheck size={16} aria-hidden="true" /> Verified Official Polling Unit SMS

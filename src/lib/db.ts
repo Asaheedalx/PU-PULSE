@@ -1,8 +1,45 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import mongoose from 'mongoose';
 import { parse } from 'csv-parse/sync';
 import { connectDB } from './mongodb';
+
+const DEFAULT_GATEWAY_NUMBER =
+  process.env.NEXT_PUBLIC_SMS_GATEWAY_NUMBER || '+2348167022896';
+
+const SystemConfigSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true, unique: true },
+    value: { type: String, required: true },
+    updated_by: { type: String, default: 'SYSTEM' },
+  },
+  { timestamps: true }
+);
+
+const SystemConfigModel =
+  mongoose.models.SystemConfig || mongoose.model('SystemConfig', SystemConfigSchema);
+
+export async function getSmsGatewayNumber(): Promise<string> {
+  await connectDB();
+  const doc: any = await SystemConfigModel.findOne({ key: 'sms_gateway_number' }).lean();
+  return doc?.value || DEFAULT_GATEWAY_NUMBER;
+}
+
+export async function setSmsGatewayNumber(
+  gatewayNumber: string,
+  actorRole: string
+): Promise<string> {
+  await connectDB();
+  const cleaned = gatewayNumber.replace(/[^\d+]/g, '').trim();
+  await SystemConfigModel.findOneAndUpdate(
+    { key: 'sms_gateway_number' },
+    { $set: { value: cleaned, updated_by: actorRole } },
+    { upsert: true, new: true }
+  );
+  await logAudit(actorRole, 'GATEWAY_UPDATED', 'sms_gateway', `Gateway number set to ${cleaned}`);
+  return cleaned;
+}
 import {
   UserModel,
   PollingUnitModel,
@@ -416,6 +453,22 @@ export async function listSmsAlerts(filter?: { state?: string; lga?: string; war
     claimed_at: r.claimed_at,
     timestamp_utc: r.createdAt ? new Date(r.createdAt).toISOString() : '',
   }));
+}
+
+export async function getSmsAlertById(id: string) {
+  await ensureSeeded();
+  const r: any = await SmsAlertModel.findById(id).lean();
+  if (!r) return null;
+  return {
+    id: String(r._id),
+    pu_id: r.pu_id,
+    state: r.state,
+    lga: r.lga,
+    ward: r.ward,
+    channel: r.channel,
+    status: r.status,
+    pu_context: r.pu_context || null,
+  };
 }
 
 export async function claimSmsAlert(id: string, claimedBy: string) {

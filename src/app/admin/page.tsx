@@ -108,6 +108,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   CODE_GENERATED: 'Access Code Issued',
   CODE_REVOKED: 'Access Code Revoked',
   CODE_ACTIVATED: 'Polling Unit Activated',
+  GATEWAY_UPDATED: 'SMS Gateway Number Updated',
 };
 
 function isCodeRevoked(c: ProvisioningCode): boolean {
@@ -155,6 +156,9 @@ export default function AdminPortalPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [toast, setToast] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [gatewayNumber, setGatewayNumber] = useState('');
+  const [outboundConfigured, setOutboundConfigured] = useState(false);
+  const [savingGateway, setSavingGateway] = useState(false);
 
   // ICT Officer creation state (National -> STATE_ICT only; State -> LGA_ICT only)
   const [newEmail, setNewEmail] = useState('');
@@ -190,7 +194,7 @@ export default function AdminPortalPage() {
       if (user.assigned_lga) codeParams.set('lga', user.assigned_lga);
       const codeQuery = codeParams.toString() ? `?${codeParams.toString()}` : '';
 
-      const [pRes, aRes, mRes, uRes, lRes, anRes, cRes] = await Promise.all([
+      const [pRes, aRes, mRes, uRes, lRes, anRes, cRes, gRes] = await Promise.all([
         fetch('/v1/polling-units').then((r) => r.json()).catch(() => ({ units: [] })),
         fetch('/v1/alerts').then((r) => r.json()).catch(() => ({ alerts: [] })),
         fetch('/v1/manual').then((r) => r.json()).catch(() => ({ count: 0 })),
@@ -204,7 +208,12 @@ export default function AdminPortalPage() {
         fetch('/v1/admin/audit-logs').then((r) => r.json()).catch(() => ({ logs: [] })),
         fetch('/v1/admin/analytics').then((r) => r.json()).catch(() => ({ summary: {} })),
         fetch(`/v1/admin/codes${codeQuery}`).then((r) => r.json()).catch(() => ({ codes: [] })),
+        fetch('/v1/config/gateway').then((r) => r.json()).catch(() => ({})),
       ]);
+      if (typeof gRes?.gateway_number === 'string') setGatewayNumber(gRes.gateway_number);
+      if (typeof gRes?.outbound_sms_configured === 'boolean') {
+        setOutboundConfigured(gRes.outbound_sms_configured);
+      }
 
       if (Array.isArray(pRes.units)) setPus(pRes.units);
       if (Array.isArray(aRes.alerts)) setAlerts(aRes.alerts);
@@ -427,7 +436,13 @@ export default function AdminPortalPage() {
       .filter((l) => !l.details.startsWith('Loaded 1 sections'))
       .filter((l) => {
         if (adminUser.role === 'SUPER_ADMIN') {
-          if (l.action === 'MANUAL_UPDATED' || l.action === 'CSV_UPLOAD_PUS') return true;
+          if (
+            l.action === 'MANUAL_UPDATED' ||
+            l.action === 'CSV_UPLOAD_PUS' ||
+            l.action === 'GATEWAY_UPDATED'
+          ) {
+            return true;
+          }
           if (l.action === 'ADMIN_CREATED') {
             return (
               l.actor_role === 'SUPER_ADMIN' ||
@@ -861,6 +876,32 @@ export default function AdminPortalPage() {
     }
   }
 
+  async function handleSaveGateway(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminUser || !isSuper || !gatewayNumber.trim()) return;
+    setSavingGateway(true);
+    try {
+      const res = await fetch('/v1/config/gateway', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gateway_number: gatewayNumber.trim(),
+          actorRole: adminUser.role,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setGatewayNumber(data.gateway_number);
+        notify(`Official 2G SMS Gateway updated to ${data.gateway_number}.`);
+        refreshAll(adminUser);
+      } else {
+        notify(data?.error?.message || 'Could not update gateway number.');
+      }
+    } finally {
+      setSavingGateway(false);
+    }
+  }
+
   async function handleCsvUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !adminUser) return;
@@ -1227,11 +1268,55 @@ export default function AdminPortalPage() {
                         </>
                       )}
                     </dl>
-                  </div>
-                </section>
-              </div>
-            </>
-          )}
+                  {isSuper && (
+                    <form
+                      onSubmit={handleSaveGateway}
+                      style={{
+                        marginTop: 14,
+                        paddingTop: 14,
+                        borderTop: '1px solid var(--rule)',
+                        display: 'grid',
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <label htmlFor="gateway-number-input" className="field-label" style={{ margin: 0 }}>
+                          Official 2G SMS Gateway / Shortcode
+                        </label>
+                        <span className={outboundConfigured ? 'ok-text' : 'mute'} style={{ fontSize: 12 }}>
+                          {outboundConfigured ? 'Two-way SMS active' : 'Inbound / Demo mode'}
+                        </span>
+                      </div>
+                      <div className="toolbar" style={{ flexWrap: 'nowrap' }}>
+                        <input
+                          id="gateway-number-input"
+                          type="text"
+                          value={gatewayNumber}
+                          onChange={(e) => setGatewayNumber(e.target.value)}
+                          placeholder="+2348167022896 or 32123"
+                          className="input mono"
+                          required
+                        />
+                        <button
+                          type="submit"
+                          disabled={savingGateway || !gatewayNumber.trim()}
+                          className="btn btn-green btn-sm"
+                        >
+                          {savingGateway ? 'Saving…' : 'Save'}
+                        </button>
+                      </div>
+                      <p className="field-hint" style={{ margin: 0 }}>
+                        Synced automatically to all Polling Unit Officer devices while online and
+                        cached for offline 2G SMS escalation. Provider API key stays secured in
+                        server environment variables.
+                      </p>
+                    </form>
+                  )}
+                </div>
+              </section>
+            </div>
+          </>
+        )}
 
           {/* TAB 2: HIERARCHICAL DIRECTORY */}
           {activeTab === 'breakdown' && (

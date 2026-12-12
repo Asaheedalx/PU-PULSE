@@ -32,7 +32,8 @@ const PU_CACHE_KEY = 'pupulse_cached_pus_v1';
 const MANUAL_CACHE_KEY = 'pupulse_cached_manual_v1';
 const OUTBOX_KEY = 'pupulse_offline_outbox_v1';
 const ELECTION_SESSION_KEY = 'pupulse_election_day_session_v1';
-const GATEWAY_NUMBER =
+const GATEWAY_CACHE_KEY = 'pupulse_cached_gateway_v1';
+const DEFAULT_GATEWAY_NUMBER =
   process.env.NEXT_PUBLIC_SMS_GATEWAY_NUMBER || '+2348167022896';
 
 interface OfficerSession {
@@ -99,6 +100,7 @@ export default function ElectionDayOfficerPage() {
 
   const [pus, setPus] = useState<PollingUnit[]>([]);
   const [manualItems, setManualItems] = useState<GuideItem[]>(OFFLINE_INEC_GUIDE);
+  const [gatewayNumber, setGatewayNumber] = useState<string>(DEFAULT_GATEWAY_NUMBER);
   const [selState, setSelState] = useState('');
   const [selLga, setSelLga] = useState('');
   const [selWard, setSelWard] = useState('');
@@ -191,6 +193,19 @@ export default function ElectionDayOfficerPage() {
         if (Array.isArray(data.units)) {
           setPus(data.units);
           localStorage.setItem(PU_CACHE_KEY, JSON.stringify(data.units));
+        }
+      })
+      .catch(() => {});
+
+    const cachedGateway = localStorage.getItem(GATEWAY_CACHE_KEY);
+    if (cachedGateway) setGatewayNumber(cachedGateway);
+
+    fetch('/v1/config/gateway')
+      .then((res) => res.json())
+      .then((data) => {
+        if (typeof data?.gateway_number === 'string' && data.gateway_number.trim()) {
+          setGatewayNumber(data.gateway_number.trim());
+          localStorage.setItem(GATEWAY_CACHE_KEY, data.gateway_number.trim());
         }
       })
       .catch(() => {});
@@ -839,7 +854,7 @@ export default function ElectionDayOfficerPage() {
                 Saved locally. Nothing sends automatically — send via 2G SMS only if unresolved.
                 <div className="mono" style={{ marginTop: 4, fontWeight: 600, color: 'var(--ink)' }}>
                   <Clock size={11} aria-hidden="true" style={{ display: 'inline', verticalAlign: -1 }} />{' '}
-                  Gateway: {GATEWAY_NUMBER}
+                  Gateway: {gatewayNumber}
                 </div>
               </div>
 
@@ -882,7 +897,7 @@ export default function ElectionDayOfficerPage() {
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                       <a
-                        href={buildSmsHref(GATEWAY_NUMBER, item.sms_payload)}
+                        href={buildSmsHref(gatewayNumber, item.sms_payload)}
                         onClick={(e) => handleOpenSmsClick(e, item.id, item.sms_payload)}
                         className="btn btn-green btn-sm"
                         style={{ borderRadius: 8, fontSize: 12, padding: '6px 8px', minHeight: 34 }}
@@ -1106,7 +1121,7 @@ export default function ElectionDayOfficerPage() {
                             {turn.result.sms_payload}
                           </div>
                           <div style={{ fontSize: 11, color: 'var(--mute)' }}>
-                            Official gateway: <strong className="mono">{GATEWAY_NUMBER}</strong>
+                            Official gateway: <strong className="mono">{gatewayNumber}</strong>
                           </div>
 
                           {desktopSmsNoticeId === turn.result.id && (
@@ -1119,7 +1134,7 @@ export default function ElectionDayOfficerPage() {
 
                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                             <a
-                              href={buildSmsHref(GATEWAY_NUMBER, turn.result.sms_payload)}
+                              href={buildSmsHref(gatewayNumber, turn.result.sms_payload)}
                               onClick={(e) =>
                                 handleOpenSmsClick(e, turn.result!.id, turn.result!.sms_payload)
                               }
