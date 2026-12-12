@@ -44,6 +44,7 @@ interface OfficerSession {
 
 type OutboxDraft = OfflineTriageOutput & {
   saved_at?: string;
+  sent_at?: string;
 };
 
 interface OfficerTurn {
@@ -294,6 +295,15 @@ export default function ElectionDayOfficerPage() {
 
   function removeDraft(id: string) {
     const updated = outbox.filter((item) => item.id !== id);
+    setOutbox(updated);
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify(updated));
+  }
+
+  function markDraftSent(id: string) {
+    const now = new Date().toISOString();
+    const updated = outbox.map((item) =>
+      item.id === id ? { ...item, sent_at: now } : item
+    );
     setOutbox(updated);
     localStorage.setItem(OUTBOX_KEY, JSON.stringify(updated));
   }
@@ -879,9 +889,25 @@ export default function ElectionDayOfficerPage() {
                       <div className="mono" style={{ fontSize: 12, fontWeight: 700 }}>
                         {item.channel} · {item.issue_code}
                       </div>
-                      <span style={{ fontSize: 11, color: 'var(--mute)' }}>
-                        {formatDraftDateTime(item.saved_at)}
-                      </span>
+                      {item.sent_at ? (
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: '#1d5c3d',
+                            background: '#e9f2ec',
+                            border: '1px solid #b8d3c1',
+                            borderRadius: 999,
+                            padding: '2px 8px',
+                          }}
+                        >
+                          Sent · {formatDraftDateTime(item.sent_at)}
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: 11, color: 'var(--mute)' }}>
+                          Draft · {formatDraftDateTime(item.saved_at)}
+                        </span>
+                      )}
                     </div>
 
                     <div className="packet" style={{ fontSize: 11, borderRadius: 6 }}>
@@ -914,6 +940,24 @@ export default function ElectionDayOfficerPage() {
                         {copiedId === item.id ? 'Copied!' : 'Copy'}
                       </button>
                     </div>
+
+                    {!item.sent_at && (
+                      <button
+                        type="button"
+                        onClick={() => markDraftSent(item.id)}
+                        className="btn btn-outline btn-sm"
+                        style={{
+                          width: '100%',
+                          fontSize: 11,
+                          minHeight: 30,
+                          borderRadius: 8,
+                          color: '#1d5c3d',
+                          borderColor: '#b8d3c1',
+                        }}
+                      >
+                        <CheckCircle2 size={13} aria-hidden="true" /> Mark as Sent via 2G SMS
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -1155,6 +1199,35 @@ export default function ElectionDayOfficerPage() {
                               {copiedId === turn.result.id ? 'Copied!' : 'Copy SMS'}
                             </button>
                           </div>
+
+                          {outbox.find((d) => d.id === turn.result!.id)?.sent_at ? (
+                            <div
+                              style={{
+                                fontSize: 12,
+                                fontWeight: 600,
+                                color: '#1d5c3d',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                              }}
+                            >
+                              <CheckCircle2 size={14} aria-hidden="true" /> Marked as Sent via 2G SMS
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => markDraftSent(turn.result!.id)}
+                              className="btn btn-quiet btn-sm"
+                              style={{
+                                width: '100%',
+                                fontSize: 12,
+                                minHeight: 32,
+                                color: '#1d5c3d',
+                              }}
+                            >
+                              <CheckCircle2 size={14} aria-hidden="true" /> I sent this SMS (mark as Sent)
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
