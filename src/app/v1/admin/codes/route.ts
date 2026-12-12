@@ -37,6 +37,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const issuerUpper = issued_by.trim().toUpperCase();
+    if ((role === 'RATECH' || role === 'SPO') && !issuerUpper.includes('LGA_ICT')) {
+      return NextResponse.json(
+        {
+          error: {
+            code: 'FORBIDDEN_ROLE',
+            message: 'Only LGA ICT officers can issue Ward Access Codes (RATECH/SPO).',
+          },
+        },
+        { status: 403 }
+      );
+    }
+
+    if (role === 'PO' && !issuerUpper.startsWith('RATECH')) {
+      return NextResponse.json(
+        {
+          error: {
+            code: 'FORBIDDEN_ROLE',
+            message: 'Only Ward RATECH officers can issue Polling Unit Access Codes.',
+          },
+        },
+        { status: 403 }
+      );
+    }
+
     const created = await generateProvisioningCode({
       role,
       scope_id,
@@ -58,7 +83,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
     const code = typeof body?.code === 'string' ? body.code : '';
-    const actorRole = typeof body?.actorRole === 'string' ? body.actorRole : 'STATE_ICT';
+    const actorRole = typeof body?.actorRole === 'string' ? body.actorRole : 'LGA_ICT';
 
     if (!code) {
       return NextResponse.json(

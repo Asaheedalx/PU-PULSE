@@ -10,6 +10,14 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const code = String(body?.code || '').trim().toUpperCase();
+    const expectedRole =
+      typeof body?.expected_role === 'string'
+        ? body.expected_role.trim().toUpperCase()
+        : '';
+    const expectedScopeId =
+      typeof body?.expected_scope_id === 'string'
+        ? body.expected_scope_id.trim().toUpperCase()
+        : '';
 
     if (!code) {
       return NextResponse.json(
@@ -21,7 +29,25 @@ export async function POST(req: NextRequest) {
     const record = await activateProvisioningCode(code);
     if (!record) {
       return NextResponse.json(
-        { error: { code: 'INVALID_CODE', message: 'Invalid or revoked activation code.' } },
+        { error: { code: 'INVALID_CODE', message: 'Invalid or revoked access code.' } },
+        { status: 401 }
+      );
+    }
+
+    // Strict server-side cross-check with zero information disclosure
+    const roleMismatch =
+      expectedRole && String(record.role || '').trim().toUpperCase() !== expectedRole;
+    const scopeMismatch =
+      expectedScopeId &&
+      String(record.scope_id || '').trim().toUpperCase() !== expectedScopeId;
+
+    if (roleMismatch || scopeMismatch) {
+      const genericMessage =
+        expectedRole === 'PO'
+          ? 'This access code is not valid for the selected Polling Unit.'
+          : 'This access code is not valid for the selected role and Ward.';
+      return NextResponse.json(
+        { error: { code: 'CODE_MISMATCH', message: genericMessage } },
         { status: 401 }
       );
     }
